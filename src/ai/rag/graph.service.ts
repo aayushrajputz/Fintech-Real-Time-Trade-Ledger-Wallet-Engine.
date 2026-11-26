@@ -63,9 +63,16 @@ const KNOWN_BLACKLISTED_ENTITIES: Record<string, { name: string; reason: string 
 // 3. Multi-Hop Graph Traversal Engine (BFS - Breadth First Search)
 // ─────────────────────────────────────────────────────────────
 export async function auditEntityGraph(
-    entityId: string, 
+    entityId: string,
     maxHops: number = 2
 ): Promise<SubgraphAuditReport> {
+    // Resolve the start entity: entityId may be a user ID or a wallet ID.
+    const startWallet = await prisma.wallet.findFirst({
+        where: { OR: [{ id: entityId }, { userId: entityId }] },
+        select: { id: true }
+    });
+    const startId = startWallet?.id ?? entityId;
+
     const visitedNodes = new Set<string>();
     const nodes: GraphNode[] = [];
     const edges: GraphEdge[] = [];
@@ -75,15 +82,15 @@ export async function auditEntityGraph(
 
     // Queue structure for BFS: [currentId, currentDepth, pathHistory]
     const queue: Array<{ id: string; depth: number; path: string[] }> = [
-        { id: entityId, depth: 0, path: [entityId] }
+        { id: startId, depth: 0, path: [entityId] }
     ];
-    visitedNodes.add(entityId);
+    visitedNodes.add(startId);
 
     // Initial target node
     nodes.push({
-        id: entityId,
-        label: "USER",
-        name: `Target_${entityId}`,
+        id: startId,
+        label: "WALLET",
+        name: `Wallet_${startId.slice(0, 8)}`,
         riskScore: 0.0
     });
 
@@ -101,13 +108,14 @@ export async function auditEntityGraph(
             flaggedPaths.push(`🚨 CRITICAL LINK: Path [${current.path.join(" -> ")}] reaches Sanctioned Entity: ${threat.name} (${threat.reason})`);
         }
 
-        // Step B: Query Database for real transactions / ledger transfers
+        // Step B: Query real ledger transfers. LedgerEntry now records the
+        // counterparty wallet, so edges are actual fund movements.
         try {
             const ledgerTransfers = await prisma.ledgerEntry.findMany({
                 where: {
                     OR: [
                         { walletId: current.id },
-                        { description: { contains: current.id } }
+                        { counterpartyWalletId: current.id }
                     ]
                 },
                 take: 10,
@@ -115,7 +123,11 @@ export async function auditEntityGraph(
             });
 
             for (const entry of ledgerTransfers) {
-                const neighborId = entry.walletId === current.id ? `target_${entry.id}` : entry.walletId;
+                // The neighbor is whichever side of the entry is NOT current
+                const neighborId = entry.walletId === current.id
+                    ? entry.counterpartyWalletId
+                    : entry.walletId;
+                if (!neighborId) continue;
 
                 // Add Edge
                 edges.push({

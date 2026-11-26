@@ -11,7 +11,14 @@ export const envSchema = z.object({
     REDIS_HOST: z.string().default("localhost"),
     REDIS_PORT: z.string().default("6379").transform((val) => parseInt(val, 10)),
     REDIS_PASSWORD: z.string().optional(),
-    DATABASE_URL: z.string().url({ message: "DATABASE_URL must be a valid connection URL" })
+    DATABASE_URL: z.string().url({ message: "DATABASE_URL must be a valid connection URL" }),
+    KAFKA_BROKERS: z.string().default("localhost:9092"),
+    MATCHING_ENGINE: z.enum(["ts", "go"]).default("ts"),
+    CORS_ORIGIN: z.string().optional(),
+    OPENAI_API_KEY: z.string().optional(),
+    OPENAI_BASE_URL: z.string().optional(),
+    GEMINI_API_KEY: z.string().optional(),
+    TEST_AUTH_TOKEN: z.string().optional(),
 })
 
 

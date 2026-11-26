@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
+	"strings"
 
 	"github.com/segmentio/kafka-go"
 )
@@ -19,9 +21,16 @@ type TradeEvent struct {
 
 var Writer *kafka.Writer
 
+func kafkaBroker() string {
+	if brokers := os.Getenv("KAFKA_BROKERS"); brokers != "" {
+		return strings.Split(brokers, ",")[0]
+	}
+	return "localhost:9092"
+}
+
 func InitProducer() {
 	Writer = &kafka.Writer{
-		Addr:     kafka.TCP("localhost:9092"),
+		Addr:     kafka.TCP(kafkaBroker()),
 		Topic:    "trade-events",
 		Balancer: &kafka.LeastBytes{},
 	}

@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { validateToolArgs } from "../schema/ledger.schema.js";
-import { dispatchToolCall, setAuthUser } from "../runner.js";
+import { dispatchToolCall } from "../runner.js";
 
 describe("🛡️ Day 2: Zod Runtime Validation & Auth Security Suite", () => {
     const mockUser = {
@@ -12,9 +12,7 @@ describe("🛡️ Day 2: Zod Runtime Validation & Auth Security Suite", () => {
     const targetReceiver = "987fcdeb-51a2-43f7-9abc-def012345678";
 
 
-    beforeEach(() => {
-        setAuthUser(mockUser);
-    });
+    const authUser = { id: mockUser.id };
 
     describe("1. Zod Boundary & Input Validation", () => {
         it("should REJECT negative transfer amount", () => {
@@ -68,7 +66,7 @@ describe("🛡️ Day 2: Zod Runtime Validation & Auth Security Suite", () => {
                 receiverUserId: mockUser.id, // Alice sending to Alice
                 amount: 500,
             });
-            const result: any = await dispatchToolCall("transfer_funds", rawArgs);
+            const result: any = await dispatchToolCall("transfer_funds", rawArgs, authUser);
             expect(result.error).toContain("receiver cannot be same as sender");
         });
     });

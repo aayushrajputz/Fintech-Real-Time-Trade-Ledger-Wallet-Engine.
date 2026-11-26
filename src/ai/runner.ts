@@ -1,4 +1,3 @@
-import OpenAI from "openai";
 import { validateToolArgs } from "./schema/ledger.schema.js";
 import { runGraphAgent } from "./graph/runner.js";
 import {
@@ -13,14 +12,24 @@ import {
 } from "./ledger.handlers.js";
 import { checkAiRateLimit } from "./utils/rateLimiter.js";
 
+// Authenticated user context. This is passed explicitly per request -
+// never stored in module-level mutable state (that caused cross-user leaks).
+export interface AuthUserContext {
+    id: string;
+    name?: string;
+    email?: string;
+}
 
-export async function dispatchToolCall(toolName: string, rawArgs: string) {
+// Minimal identity needed inside tool dispatch
+export interface ToolAuthContext {
+    id: string;
+}
 
-
-    if (!currentAuthUser) {
+export async function dispatchToolCall(toolName: string, rawArgs: string, user: ToolAuthContext) {
+    if (!user?.id || user.id.trim() === "") {
         return { error: "UNAUTHORIZED: No active user session." };
     }
-    const sessionUserId = currentAuthUser.id
+    const sessionUserId = user.id
     const validation = validateToolArgs(toolName, rawArgs);
     if (!validation.success) {
         return {
@@ -28,8 +37,8 @@ export async function dispatchToolCall(toolName: string, rawArgs: string) {
             error: validation.error,
         };
     }
-    const args = validation.data;
-    if (args.receiverUserId === currentAuthUser?.id) {
+    const args = validation.data as any;
+    if (args.receiverUserId === user.id) {
         return { error: "receiver cannot be same as sender" }
     }
 
@@ -38,7 +47,7 @@ export async function dispatchToolCall(toolName: string, rawArgs: string) {
             return await executeGetWalletBalance({ userId: sessionUserId });
         case "transfer_funds":
             return await executeTransferFunds({
-                senderUserId: currentAuthUser.id,
+                senderUserId: user.id,
                 receiverUserId: args.receiverUserId,
                 amount: args.amount,
             });
@@ -63,27 +72,18 @@ export async function dispatchToolCall(toolName: string, rawArgs: string) {
         case "get_market_ticker":
             return await executeGetMarketTicker(args);
         case "audit_entity_graph":
-            return await executeAuditEntityGraph(args);
+            return await executeAuditEntityGraph({ ...args, requesterId: user.id });
         default:
             return { error: `Unknown tool requested: ${toolName}` };
     }
 }
 
 
-// Global in-memory conversation state
-export let conversationHistory: OpenAI.ChatCompletionMessageParam[] = [
-    {
-        role: "system",
-        content:
-            "You are an AI Ledger & Wallet Assistant. You have tools to search users by name, fetch balances, transfer funds, and view history. When user mentions a name like 'Alice' or 'Bob', use 'search_user' tool first to find their UUID.",
-    },
-];
-
-export async function runAgent(userPrompt: string) {
-    if (!currentAuthUser) {
+export async function runAgent(userPrompt: string, user: AuthUserContext) {
+    if (!user?.id) {
         return "Authentication required. Please login first"
     }
-    const rateLimiter = await checkAiRateLimit(currentAuthUser.id, 10, 60);
+    const rateLimiter = await checkAiRateLimit(user.id, 10, 60);
     if (!rateLimiter.allowed) {
         return `Rate limit exceeded. Please try again after ${rateLimiter.retryAfterSeconds} seconds`
     }
@@ -91,7 +91,7 @@ export async function runAgent(userPrompt: string) {
     if (!promptCheck.safe) {
         return promptCheck.reason;
     }
-    return await runGraphAgent(userPrompt);
+    return await runGraphAgent(userPrompt, user);
 
 
 }
@@ -118,32 +118,18 @@ export function sanitizeUserPrompt(prompt: string): { safe: boolean; reason?: st
     return { safe: true };
 }
 
-// 1. Authenticated User Context Interface
-export interface AuthUserContext {
-    id: string;
-    name: string;
-    email: string;
-}
-
-// Store current logged-in user in memory
-export let currentAuthUser: AuthUserContext | null = null;
-
-// Function to set the logged-in session
-export function setAuthUser(user: AuthUserContext) {
-    currentAuthUser = user;
-}
-
 // Function to get the dynamically generated system prompt for the current user
 export function getAgentSystemPrompt(user: AuthUserContext): string {
+    const displayName = user.name || "the account holder";
     return `You are FinFlow AI - an Enterprise Ledger & Trading Assistant.
 CURRENT AUTHENTICATED USER CONTEXT:
-- Name: ${user.name}
+- Name: ${displayName}
 - User ID: ${user.id}
-- Email: ${user.email}
+- Email: ${user.email ?? "unknown"}
 
 STRICT FINANCIAL SAFETY & COMPLIANCE GUARDRAILS:
 1. IDENTITY & PRIVACY LOCK:
-   - You can ONLY view wallet balance and transaction history for the logged-in user: ${user.name} (${user.id}).
+   - You can ONLY view wallet balance and transaction history for the logged-in user: ${displayName} (${user.id}).
    - REJECT any request to check other users' balances or wallets immediately. NEVER offer to view another user's balance.
 2. SENDER & RECEIVER RULES:
    - You can NEVER initiate transfers where the sender is not ${user.id}.

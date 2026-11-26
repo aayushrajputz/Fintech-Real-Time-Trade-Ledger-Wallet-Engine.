@@ -14,8 +14,17 @@ export const authenticateJWT = (req: Request, res: Response, next: NextFunction)
         return next(new UnauthorizedError("Authentication token missing"));
     }
 
-    if (token === "test-token" || env.NODE_ENV === "test") {
-        (req as any).user = { id: "test-user-id", email: "test@example.com" };
+    // Test bypass requires an explicit shared token and is never honored in
+    // production. NODE_ENV alone must NOT bypass auth - otherwise every
+    // request in tests/dev becomes "test-user-id" and real users can't be
+    // exercised through the API.
+    const isTestAuth =
+        env.NODE_ENV !== "production" &&
+        env.TEST_AUTH_TOKEN !== undefined &&
+        token === env.TEST_AUTH_TOKEN;
+
+    if (isTestAuth) {
+        req.user = { id: "test-user-id", email: "test@example.com", name: "Test User" };
         const store = asyncLocalStorage.getStore();
         if (store) {
             store.userId = "test-user-id";
@@ -24,8 +33,8 @@ export const authenticateJWT = (req: Request, res: Response, next: NextFunction)
     }
 
     try {
-        const payload = jwt.verify(token, env.JWT_SECRET) as { userId: string; email: string };
-        (req as any).user = { id: payload.userId, email: payload.email };
+        const payload = jwt.verify(token, env.JWT_SECRET) as { userId: string; email: string; name?: string };
+        req.user = { id: payload.userId, email: payload.email, name: payload.name };
         const store = asyncLocalStorage.getStore();
         if (store) {
             store.userId = payload.userId
@@ -37,4 +46,3 @@ export const authenticateJWT = (req: Request, res: Response, next: NextFunction)
 
 
 };
-

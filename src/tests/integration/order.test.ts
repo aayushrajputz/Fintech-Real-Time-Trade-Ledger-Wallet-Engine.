@@ -21,7 +21,8 @@ describe("Order Engine & Queue Integration Tests", () => {
         await request(app)
             .post("/api/v1/wallet/deposit")
             .set("Authorization", `Bearer ${authToken}`)
-            .send({ amount: 100000, description: "Capital" });
+            .set("X-Idempotency-Key", `dep-${Date.now()}`)
+            .send({ amount: 100000 });
     });
 
     it("should place order, return 202 Accepted, and push to queue", async () => {

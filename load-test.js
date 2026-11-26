@@ -4,7 +4,7 @@ import { check, sleep } from 'k6';
 export const options = {
     stages: [
         { duration: '5s', target: 500 },   // Warmup to 500 VUs
-        { duration: '20s', target: 3500 }, // Push to 1,500 VUs
+        { duration: '20s', target: 3500 }, // Push to 3,500 VUs
         { duration: '5s', target: 0 },     // Ramp down
     ],
 };

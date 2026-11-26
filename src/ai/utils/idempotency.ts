@@ -20,7 +20,13 @@ export class IdempotencyCheck {
         }
         const existing = await redis.get(redisKey);
         if (!existing) {
-            return { isDuplicate: false, status: "IN_PROGRESS" }
+            // Key expired between SET NX and GET - retry the lock once so we
+            // never report "not a duplicate" without actually holding the lock.
+            const reacquired = await redis.set(redisKey, JSON.stringify({ status: "IN_PROGRESS" }), "EX", this.LOCK_TTL_SECONDS, "NX");
+            if (reacquired === "OK") {
+                return { isDuplicate: false, status: "IN_PROGRESS" };
+            }
+            return { isDuplicate: true, status: "IN_PROGRESS" };
         }
         const parsed = JSON.parse(existing);
         return {

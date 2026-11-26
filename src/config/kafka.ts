@@ -1,9 +1,10 @@
 import { Kafka, logLevel } from "kafkajs";
+import { env } from "./env.config.js";
 
 
 export const kafka = new Kafka({
     clientId: "fintech-order-engine",
-    brokers: ["localhost:9092"],
+    brokers: env.KAFKA_BROKERS.split(",").map((b) => b.trim()),
     logLevel: logLevel.ERROR,
 })
 

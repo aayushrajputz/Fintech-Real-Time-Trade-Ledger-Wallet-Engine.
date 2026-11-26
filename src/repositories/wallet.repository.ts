@@ -79,10 +79,10 @@ export const withdrawFunds = async (walletId: string, amount: number, descriptio
         return { wallet: updatedWallet, ledgerEntry };
     });
 };
-export const transferFunds = async (senderWalletId: string, recepientWalletId: string, amount: number) => {
+export const transferFunds = async (senderWalletId: string, receiverWalletId: string, amount: number) => {
     return await prisma.$transaction(async (tx: any) => {
 
-        const [firstId, secondId] = senderWalletId < recepientWalletId ? [senderWalletId, recepientWalletId] : [recepientWalletId, senderWalletId];
+        const [firstId, secondId] = senderWalletId < receiverWalletId ? [senderWalletId, receiverWalletId] : [receiverWalletId, senderWalletId];
 
 
         await tx.$queryRaw`SELECT * FROM "Wallet" WHERE id = ${firstId} FOR UPDATE`;
@@ -104,7 +104,7 @@ export const transferFunds = async (senderWalletId: string, recepientWalletId: s
         });
 
         const updatedReceiverWallet = await tx.wallet.update({
-            where: { id: recepientWalletId },
+            where: { id: receiverWalletId },
             data: {
                 balance:
                     { increment: amount }
@@ -112,9 +112,10 @@ export const transferFunds = async (senderWalletId: string, recepientWalletId: s
         });
 
         // 5. Create Ledger entries for audit trail
-        await tx.ledgerEntry.create({
+        const senderLedgerEntry = await tx.ledgerEntry.create({
             data: {
                 walletId: senderWalletId,
+                counterpartyWalletId: receiverWalletId,
                 amount,
                 type: "DEBIT",
                 description: "Transfer to wallet",
@@ -122,9 +123,10 @@ export const transferFunds = async (senderWalletId: string, recepientWalletId: s
             }
         });
 
-        await tx.ledgerEntry.create({
+        const receiverLedgerEntry = await tx.ledgerEntry.create({
             data: {
-                walletId: recepientWalletId,
+                walletId: receiverWalletId,
+                counterpartyWalletId: senderWalletId,
                 amount,
                 type: "CREDIT",
                 description: "Transfer from wallet",
@@ -132,7 +134,12 @@ export const transferFunds = async (senderWalletId: string, recepientWalletId: s
             }
         });
 
-        return { senderWallet: updatedSenderWallet, recepientWallet: updatedReceiverWallet };
+        return {
+            senderWallet: updatedSenderWallet,
+            receiverWallet: updatedReceiverWallet,
+            senderLedgerEntry,
+            receiverLedgerEntry,
+        };
     });
 };
 
@@ -144,8 +151,9 @@ export const getLedgerHistory = async (walletId: string, limit: number, cursor?:
         take: limit,
         skip: cursor ? 1 : 0,
         cursor: cursor ? { id: cursor } : undefined,
-        orderBy: {
-            createdAt: "desc"
-        }
+        orderBy: [
+            { createdAt: "desc" },
+            { id: "desc" }
+        ]
     })
 }

@@ -172,9 +172,37 @@ export async function executePlaceTradingOrder(args: {
 
 
 
+const FETCH_TIMEOUT_MS = 5000;
+
+// Fetches the live USD->INR rate via CoinGecko (tether quoted in INR is a
+// close proxy for the fiat rate). Cached in Redis for 5 minutes.
+const getUsdInrRate = async (): Promise<number> => {
+    const cacheKey = "fx:usd_inr";
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+        const rate = parseFloat(cached);
+        if (Number.isFinite(rate) && rate > 0) return rate;
+    }
+
+    const response = await fetch(
+        "https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=inr",
+        { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+    );
+    if (!response.ok) {
+        throw new Error(`FX rate provider HTTP error: ${response.status}`);
+    }
+    const data: any = await response.json();
+    const rate = data?.tether?.inr;
+    if (!Number.isFinite(rate) || rate <= 0) {
+        throw new Error("FX rate provider returned invalid rate");
+    }
+
+    await redis.set(cacheKey, String(rate), "EX", 300);
+    return rate;
+};
+
 export async function executeGetMarketTicker(args: { symbol: string }) {
     try {
-        const USD_TO_INR = 90.2;
         // 1. Clean Symbol format: e.g. "BTC/INR", "ETH", "sol" -> "BTC", "ETH", "SOL"
         const rawSymbol = args.symbol.toUpperCase().replace("/INR", "").replace("/USDT", "").trim();
         const redisKey = `ticker:${rawSymbol}INR`;
@@ -182,15 +210,17 @@ export async function executeGetMarketTicker(args: { symbol: string }) {
         // 2. Fast Path: Check Redis Ticker Cache
         const cachedPrice = await redis.get(redisKey);
         if (cachedPrice) {
-            return {
-                symbol: `${rawSymbol}/INR`,
-                lastPrice: parseFloat(cachedPrice),
-                priceUSD: Math.round((parseFloat(cachedPrice) / USD_TO_INR) * 100) / 100, // ✅ Calculated USD price!
-                currency: "INR",
-                source: "REDIS_LIVE_CACHE",
-
-
-            };
+            const lastPrice = parseFloat(cachedPrice);
+            if (Number.isFinite(lastPrice)) {
+                const usdInr = await getUsdInrRate().catch(() => null);
+                return {
+                    symbol: `${rawSymbol}/INR`,
+                    lastPrice,
+                    priceUSD: usdInr ? Math.round((lastPrice / usdInr) * 100) / 100 : undefined,
+                    currency: "INR",
+                    source: "REDIS_LIVE_CACHE",
+                };
+            }
         }
         const binancePair = `${rawSymbol}USDT`;
 
@@ -199,7 +229,9 @@ export async function executeGetMarketTicker(args: { symbol: string }) {
 
         try {
             const response = await withExponentialBackOff(async () => {
-                const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${binancePair}`);
+                const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${binancePair}`, {
+                    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+                });
                 if (!res.ok) {
                     throw new Error(`Binance HTTP error: ${res.status}`);
                 }
@@ -208,6 +240,9 @@ export async function executeGetMarketTicker(args: { symbol: string }) {
 
             const data: any = await response.json();
             priceInUsd = parseFloat(data.price);
+            if (!Number.isFinite(priceInUsd) || priceInUsd <= 0) {
+                throw new Error("Binance returned invalid price");
+            }
 
         } catch (binanceErr: any) {
             console.warn(`Binance failed after retries. Switching to CoinGecko Fallback...`);
@@ -238,31 +273,48 @@ export async function executeGetMarketTicker(args: { symbol: string }) {
 
             try {
                 const cgResponse = await fetch(
-                    `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`
+                    `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(coinId)}&vs_currencies=usd`,
+                    { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
                 );
+                if (!cgResponse.ok) {
+                    throw new Error(`CoinGecko HTTP error: ${cgResponse.status}`);
+                }
                 const cgData: any = await cgResponse.json();
-                priceInUsd = cgData[coinId]?.usd || 100;
-            } catch (cgErr) {
-                console.error("CoinGecko also failed. Using emergency fallback.");
-                source = "REDIS_CACHE";
+                priceInUsd = cgData[coinId]?.usd;
+            } catch (cgErr: any) {
+                console.warn(`CoinGecko fallback failed: ${cgErr?.message}`);
+            }
+
+            if (!Number.isFinite(priceInUsd) || priceInUsd <= 0) {
+                // Last resort: serve the last known good price if we have one,
+                // otherwise report that pricing is unavailable - never invent one.
                 const lkgPrice = await redis.get(`ticker:lkg:${rawSymbol}`);
                 if (!lkgPrice) {
-                    await redis.set(`ticker:lkg:${rawSymbol}`, '100', "EX", 60 * 60 * 24)
-                    priceInUsd = 100
-                    source = "REDIS_CACHE"
-                } else {
-                    priceInUsd = parseFloat(lkgPrice);
-                    source = "REDIS_LAST_KNOWN_PRICE"
+                    return {
+                        symbol: `${rawSymbol}/INR`,
+                        error: `Live price unavailable for ${rawSymbol}. Please try again later.`,
+                        source: "PRICE_UNAVAILABLE",
+                    };
                 }
-
+                const lkgUsd = await getUsdInrRate().catch(() => null);
+                return {
+                    symbol: `${rawSymbol}/INR`,
+                    lastPrice: parseFloat(lkgPrice),
+                    priceUSD: lkgUsd ? Math.round((parseFloat(lkgPrice) / lkgUsd) * 100) / 100 : undefined,
+                    currency: "INR",
+                    source: "REDIS_LAST_KNOWN_PRICE",
+                    stale: true,
+                };
             }
         }
 
-        // Calculate INR price from priceInUsd
-        const priceInInr = Math.round(priceInUsd * USD_TO_INR * 100) / 100;
+        // Convert USD -> INR using the live FX rate
+        const usdInr = await getUsdInrRate();
+        const priceInInr = Math.round(priceInUsd * usdInr * 100) / 100;
 
         // Cache in Redis for 10 seconds TTL
         await redis.set(redisKey, priceInInr.toString(), "EX", 10);
+        await redis.set(`ticker:lkg:${rawSymbol}`, priceInInr.toString(), "EX", 60 * 60);
 
         return {
             symbol: `${rawSymbol}/INR`,
@@ -279,8 +331,24 @@ export async function executeGetMarketTicker(args: { symbol: string }) {
     }
 }
 
-export async function executeAuditEntityGraph(args: { entityId: string; maxHops?: number }) {
+export async function executeAuditEntityGraph(args: { entityId: string; maxHops?: number; requesterId?: string }) {
     try {
+        // Ownership guard: callers may only audit their own user ID or their
+        // own wallet ID. Arbitrary entity audits are rejected.
+        if (args.requesterId) {
+            const requesterWallet = await prisma.wallet.findUnique({
+                where: { userId: args.requesterId },
+                select: { id: true }
+            });
+            const allowedIds = new Set([args.requesterId, requesterWallet?.id].filter(Boolean));
+            if (!allowedIds.has(args.entityId)) {
+                return {
+                    success: false,
+                    error: "Access denied: you can only audit your own user or wallet entity."
+                };
+            }
+        }
+
         const report = await auditEntityGraph(args.entityId, args.maxHops ?? 2);
         return {
             success: true,

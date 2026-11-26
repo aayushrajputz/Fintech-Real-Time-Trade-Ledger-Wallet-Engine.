@@ -19,7 +19,6 @@ export const createWallet = async (userId: string) => {
     }
     const wallet = await walletRepo.create({ userId });
 
-    // Sync new wallet to Redis (balance = 0, locked = 0)
     await syncWalletToRedis(userId);
 
     return wallet;
@@ -37,7 +36,6 @@ export const deposit = async (userId: string, amount: number) => {
 
     const result = await walletRepo.depositFunds(wallet.id, amount, "Wallet Deposit");
 
-    // Sync updated balance to Redis after successful DB deposit
     await syncWalletToRedis(userId);
 
     return result;
@@ -57,33 +55,36 @@ export const withdraw = async (userId: string, amount: number) => {
         throw new BadRequestError("Insufficient wallet balance");
     }
 
-    return walletRepo.withdrawFunds(wallet.id, amount, "Wallet Withdraw");
+    const result = await walletRepo.withdrawFunds(wallet.id, amount, "Wallet Withdraw");
+
+    await syncWalletToRedis(userId);
+
+    return result;
 };
 
-export const transfer = async (senderUserId: string, reciverUserId: string, amount: number) => {
+export const transfer = async (senderUserId: string, receiverUserId: string, amount: number) => {
     if (amount <= 0) {
-        throw new BadRequestError(" Transfer amount must be greater than 0")
+        throw new BadRequestError("Transfer amount must be greater than 0")
     }
-    if (senderUserId === reciverUserId) {
-        throw new BadRequestError("Cannot transfer fund yourself")
+    if (senderUserId === receiverUserId) {
+        throw new BadRequestError("Cannot transfer funds to yourself")
     }
     const senderWallet = await walletRepo.findByUserId(senderUserId)
     if (!senderWallet) {
-        throw new BadRequestError("Sender wallet is not found ")
+        throw new BadRequestError("Sender wallet not found")
     }
-    const reciverWallet = await walletRepo.findByUserId(reciverUserId)
-    if (!reciverWallet) {
-        throw new BadRequestError("Reciver wallet is not found ")
+    const receiverWallet = await walletRepo.findByUserId(receiverUserId)
+    if (!receiverWallet) {
+        throw new BadRequestError("Receiver wallet not found")
     }
     if (Number(senderWallet.balance) < amount) {
-        throw new BadRequestError("Insufficient wallet balance to Transfer ")
+        throw new BadRequestError("Insufficient wallet balance for transfer")
     }
 
-    const result = await walletRepo.transferFunds(senderWallet.id, reciverWallet.id, amount);
+    const result = await walletRepo.transferFunds(senderWallet.id, receiverWallet.id, amount);
 
-    // Sync BOTH wallets to Redis after successful DB transfer!
     await syncWalletToRedis(senderUserId);
-    await syncWalletToRedis(reciverUserId);
+    await syncWalletToRedis(receiverUserId);
 
     return result;
 }

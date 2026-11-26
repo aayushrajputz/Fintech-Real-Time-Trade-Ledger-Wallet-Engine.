@@ -1,6 +1,6 @@
 import readline from "readline";
 import { prisma } from "../config/db.js";
-import { runAgent, setAuthUser } from "./runner.js";
+import { runAgent, AuthUserContext } from "./runner.js";
 
 const rl = readline.createInterface({
     input: process.stdin,
@@ -11,6 +11,8 @@ console.clear();
 console.log("=================================================");
 console.log(" FINTECH AI GATEWAY - DYNAMIC AUTH LOGIN");
 console.log("=================================================\n");
+
+let sessionUser: AuthUserContext | null = null;
 
 async function startLogin() {
     rl.question("📧 Enter your email to login (e.g. alice@example.com): ", async (emailInput) => {
@@ -34,8 +36,8 @@ async function startLogin() {
                 return startLogin();
             }
 
-            // 2. Set dynamic session in AI Agent
-            setAuthUser(user);
+            // 2. Keep the session user for this CLI process only
+            sessionUser = user;
 
             console.log(`\n Logged in successfully as: ${user.name} (${user.id})`);
             console.log(" You can now chat naturally with the AI!");
@@ -66,7 +68,7 @@ function promptChat() {
         }
 
         try {
-            const answer = await runAgent(cleanInput);
+            const answer = await runAgent(cleanInput, sessionUser!);
             console.log(` AI:${answer}`);
 
         } catch (err: any) {

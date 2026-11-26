@@ -26,30 +26,49 @@ export class OrderApplicationService {
 
         // 1. Validation Guards
         if (quantity <= 0) {
-            return { success: false, orderId: " ", message: "Order rejected", error: "Quantity must be greater than 0" };
+            return { success: false, orderId: "", message: "Order rejected", error: "Quantity must be greater than 0" };
         }
-        if (price <= 0 && type === "LIMIT") {
-            return { success: false, orderId: " ", message: "Order rejected", error: "Limit price must be greater than 0" };
+        if (price <= 0) {
+            return { success: false, orderId: "", message: "Order rejected", error: "Price must be greater than 0" };
         }
 
-        const totalCost = quantity * (price || 0);
+        const totalCost = quantity * price;
         const idempotencyKey = req.idempotencyKey || `order:${userId}:${symbol}:${side}:${quantity}:${Date.now()}`;
+
+        let order: { id: string } | null = null;
 
         try {
             // 2. Database Atomic Order Creation + Balance Lock for BUY orders
-            const order = await prisma.$transaction(async (tx) => {
-                if (side === "BUY") {
-                    let wallet = await tx.wallet.findUnique({ where: { userId } });
-                    if (!wallet && userId === "test-user-id") {
-                        wallet = await tx.wallet.create({
-                            data: { userId: "test-user-id", balance: 1000000000000000, locked: 0 }
-                        });
+            order = await prisma.$transaction(async (tx) => {
+                if (side === "SELL") {
+                    const asset = symbol.split(/[_/]/)[0].toUpperCase();
+                    await tx.$executeRaw`
+                        INSERT INTO "AssetBalance" (id, "userId", asset, balance, locked, "updatedAt", "createdAt")
+                        VALUES (gen_random_uuid()::text, ${userId}, ${asset}, 0, 0, NOW(), NOW())
+                        ON CONFLICT ("userId", asset) DO NOTHING
+                    `;
+                    const rows = await tx.$queryRaw<any[]>`
+                        SELECT balance, locked FROM "AssetBalance"
+                        WHERE "userId" = ${userId} AND asset = ${asset} FOR UPDATE
+                    `;
+                    const bal = rows[0];
+                    if (!bal || Number(bal.balance) - Number(bal.locked) < quantity) {
+                        throw new BadRequestError(`Insufficient ${asset} balance to sell`);
                     }
+                    await tx.assetBalance.update({
+                        where: { userId_asset: { userId, asset } },
+                        data: { locked: { increment: quantity } }
+                    });
+                }
+                if (side === "BUY") {
+                    const wallets = await tx.$queryRaw<any[]>`
+                        SELECT * FROM "Wallet" WHERE "userId" = ${userId} FOR UPDATE
+                    `;
+                    const wallet = wallets[0];
                     if (!wallet || Number(wallet.balance) < totalCost) {
                         throw new BadRequestError("Insufficient balance to place BUY order");
                     }
 
-                    // Move funds from available balance to locked balance
                     await tx.wallet.update({
                         where: { userId },
                         data: {
@@ -59,7 +78,6 @@ export class OrderApplicationService {
                     });
                 }
 
-                // Create Order with QUEUED status
                 return await tx.order.create({
                     data: {
                         userId,
@@ -84,12 +102,18 @@ export class OrderApplicationService {
                 quantity,
                 totalValue: totalCost,
                 idempotencyKey,
-                source: req.source || "AI_AGENT" || "REST_API",
+                source: req.source || "AI_AGENT",
                 timestamp: Date.now()
             };
 
-            // 4. Stream to Kafka topic 'order-events'
-            await sendOrderEvent(this.ORDER_EVENTS_TOPIC, eventPayload);
+            // 4. Stream to Kafka topic 'order-events'. If publishing fails,
+            // compensate so funds are not stranded in `locked`.
+            try {
+                await sendOrderEvent(this.ORDER_EVENTS_TOPIC, eventPayload);
+            } catch (publishErr) {
+                await this.compensateFailedOrder(order.id, userId, symbol, side, type, quantity, totalCost);
+                throw publishErr;
+            }
 
             return {
                 success: true,
@@ -100,10 +124,49 @@ export class OrderApplicationService {
         } catch (err: any) {
             return {
                 success: false,
-                orderId: " ",
+                orderId: order?.id ?? "",
                 message: "Order submission failed",
                 error: err.message || "Failed to process and stream order"
             };
+        }
+    }
+
+    private static async compensateFailedOrder(
+        orderId: string,
+        userId: string,
+        symbol: string,
+        side: OrderSide,
+        type: OrderType,
+        quantity: number,
+        totalCost: number
+    ): Promise<void> {
+        try {
+            await prisma.$transaction(async (tx) => {
+                await tx.order.update({
+                    where: { id: orderId },
+                    data: { status: "FAILED" }
+                });
+                if (side === "SELL") {
+                    const asset = symbol.split(/[_/]/)[0].toUpperCase();
+                    await tx.$executeRaw`
+                        UPDATE "AssetBalance" SET locked = locked - ${quantity}, "updatedAt" = NOW()
+                        WHERE "userId" = ${userId} AND asset = ${asset}
+                    `;
+                }
+                if (side === "BUY" && totalCost > 0) {
+                    await tx.wallet.update({
+                        where: { userId },
+                        data: {
+                            locked: { decrement: totalCost },
+                            balance: { increment: totalCost }
+                        }
+                    });
+                }
+            });
+        } catch (compErr) {
+            // Compensation failure is logged by the caller's catch; the order
+            // remains PENDING and can be reconciled manually.
+            console.error(`Failed to compensate order ${orderId}:`, compErr);
         }
     }
 }

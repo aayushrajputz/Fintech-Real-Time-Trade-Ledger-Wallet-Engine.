@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import { authenticateJWT } from "../middlewares/auth.middleware.js";
-import { sanitizeUserPrompt, setAuthUser } from "../ai/runner.js";
+import { sanitizeUserPrompt } from "../ai/runner.js";
 import { streamGraphAgent } from "../ai/graph/runner.js";
 import { checkAiRateLimit } from "../ai/utils/rateLimiter.js";
 
@@ -70,7 +70,3 @@ router.post("/stream", authenticateJWT, async (req: Request, res: Response) => {
 });
 
 export default router;
-
-// test change
-
-// test change

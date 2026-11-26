@@ -61,7 +61,7 @@ export const GetWalletBalanceSchema = z.object({
 
 export const AuditEntityGraphSchema = z.object({
     entityId: z.string().min(3, "Entity ID must be at least 3 characters"),
-    maxHops: z.number().int().min(1).max(4, "Max hops must be between 1 and 4").default(2).optional()
+    maxHops: z.number().int().min(1).max(4, "Max hops must be between 1 and 4").default(2)
 });
 
 export const ToolValidationSchema: Record<string, z.ZodSchema<any>> = {

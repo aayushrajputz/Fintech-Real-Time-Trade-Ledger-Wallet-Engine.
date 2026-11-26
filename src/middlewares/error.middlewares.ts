@@ -19,6 +19,16 @@ export const globalErrorHandler = (
         });
     }
 
+    if ((err as any)?.code === "P2002") {
+        return res.status(409).json({
+            success: false,
+            error: {
+                message: "A record with these details already exists",
+                statusCode: 409
+            }
+        });
+    }
+
     if (err instanceof ZodError) {
         return res.status(400).json({
             success: false,

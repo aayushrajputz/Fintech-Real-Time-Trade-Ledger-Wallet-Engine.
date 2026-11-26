@@ -1,12 +1,9 @@
 import OpenAI from "openai";
-import dotenv from "dotenv";
-
-dotenv.config();
-
+import { env } from "../config/env.config.js";
 
 export const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY || "dummy-key-for-now",
-  baseURL: process.env.OPENAI_BASE_URL || undefined,
+  apiKey: env.OPENAI_API_KEY,
+  baseURL: env.OPENAI_BASE_URL || undefined,
 });
 
 

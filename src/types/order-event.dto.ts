@@ -1,5 +1,5 @@
 export type OrderSide = "BUY" | "SELL";
-export type OrderType = "LIMIT" | "MARKET" | "STOP";
+export type OrderType = "LIMIT" | "MARKET";
 
 export interface OrderEventDTO {
     orderId: string;

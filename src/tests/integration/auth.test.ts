@@ -16,8 +16,8 @@ describe("Authentication API Integration Tests", () => {
             .send(testUser);
 
         expect(response.status).toBe(201);
-        expect(response.body).toHaveProperty("accessToken");
-        expect(response.body.user).toHaveProperty("email", testUser.email);
+        expect(response.body.data).toHaveProperty("accessToken");
+        expect(response.body.data.user).toHaveProperty("email", testUser.email);
     });
 
     it("should fail signup if email already exists", async () => {
@@ -38,6 +38,6 @@ describe("Authentication API Integration Tests", () => {
             });
 
         expect(response.status).toBe(200);
-        expect(response.body).toHaveProperty("accessToken");
+        expect(response.body.data).toHaveProperty("accessToken");
     });
 });

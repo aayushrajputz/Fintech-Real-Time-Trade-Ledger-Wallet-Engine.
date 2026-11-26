@@ -21,7 +21,7 @@ export async function insertDocsKnowledge(data: {
     const vectorString = `[${embedding.join(",")}]`;
 
     const result = await prisma.$queryRaw<{ id: string }[]>`
-        INSERT INTO document_knowledge (title, content, category, user_id, embedding, updated_at)
+        INSERT INTO document_knowledge (title, content, category, "userId", embedding, "updatedAt")
         VALUES (
             ${data.title},
             ${data.content},
@@ -53,7 +53,8 @@ export async function searchSimilarDocs(
     category,
     ROUND((1-(embedding <=> ${vectorString}::vector))::numeric, 4) AS similarity
     FROM document_knowledge
-    WHERE (${category}::text IS NULL OR category = ${category})
+    WHERE embedding IS NOT NULL
+      AND (${category}::text IS NULL OR category = ${category})
     ORDER BY embedding <=> ${vectorString}::vector
     LIMIT ${limit};
     `;

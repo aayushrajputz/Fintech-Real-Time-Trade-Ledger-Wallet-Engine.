@@ -1,7 +1,7 @@
 import { ChatOpenAI } from "@langchain/openai";
 import { ledgerTools } from "../../ledger.calling.js";
 import { z } from "zod";
-import { MODEL_CONFIG, } from "../../utils/model.router.js"
+import { MODEL_CONFIG } from "../../utils/model.router.js"
 
 export const treasuryTools = ledgerTools.filter((t) => {
     const name = (t as any).function?.name
@@ -14,12 +14,12 @@ export const tradingTools = ledgerTools.filter((t) => {
 });
 
 export const treasuryAgentModel = new ChatOpenAI({
-    modelName: MODEL_CONFIG.FAST || "openai/gpt-oss-20b",
+    modelName: MODEL_CONFIG.FAST,
     temperature: 0,
 }).bindTools(treasuryTools)
 
 export const tradingAgentModel = new ChatOpenAI({
-    modelName: MODEL_CONFIG.HEAVY || "openai/gpt-oss-120b",
+    modelName: MODEL_CONFIG.HEAVY,
     temperature: 0,
 }).bindTools(tradingTools)
 
@@ -34,6 +34,13 @@ export type SupervisorDesion = z.infer<typeof SupervisorDecisionSchema>
 
 export const supervisorModel = new ChatOpenAI({
     modelName: MODEL_CONFIG.HEAVY,
+    temperature: 0
+}).withStructuredOutput(SupervisorDecisionSchema)
+
+// FAST-tier supervisor: routing is classification, not reasoning. Locked
+// permanently to FAST to keep org TPM usage low on Groq's 8k/min cap.
+export const supervisorFastModel = new ChatOpenAI({
+    modelName: MODEL_CONFIG.FAST,
     temperature: 0
 }).withStructuredOutput(SupervisorDecisionSchema)
 

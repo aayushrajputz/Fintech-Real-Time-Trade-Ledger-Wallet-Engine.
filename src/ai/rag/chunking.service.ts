@@ -2,7 +2,7 @@
 export interface ChunkOptions {
     chunkSize?: number;
     chunkOverlap?: number;
-    seprators?: string[]
+    separators?: string[]
 
 }
 
@@ -16,26 +16,26 @@ export function recursiveCharChunking(text: string, opt: ChunkOptions = {}): Doc
     const {
         chunkSize = 500,
         chunkOverlap = 80,
-        seprators = ["\n\n", "\n", " ", ""]
+        separators = ["\n\n", "\n", " ", ""]
     } = opt;
 
     const rawChunks: string[] = [];
 
-    function splitText(currentText: string, sepratorIndex: number) {
-        if (currentText.length <= chunkSize || sepratorIndex >= seprators.length) {
+    function splitText(currentText: string, separatorIndex: number) {
+        if (currentText.length <= chunkSize || separatorIndex >= separators.length) {
             if (currentText.trim().length > 0) {
                 rawChunks.push(currentText.trim());
             }
             return;
         }
 
-        const currentSeperator = seprators[sepratorIndex];
-        const splits = currentText.split(currentSeperator);
+        const currentSeparator = separators[separatorIndex];
+        const splits = currentText.split(currentSeparator);
 
         let currentBuffer = ""
 
         for (const part of splits) {
-            const candidate = currentBuffer ? `${currentBuffer}${currentSeperator}${part} ` : part;
+            const candidate = currentBuffer ? `${currentBuffer}${currentSeparator}${part} ` : part;
             if (candidate.length <= chunkSize) {
                 currentBuffer = candidate;
 
@@ -44,7 +44,7 @@ export function recursiveCharChunking(text: string, opt: ChunkOptions = {}): Doc
                     rawChunks.push(currentBuffer.trim())
                 }
                 if (part.length > chunkSize) {
-                    splitText(part, sepratorIndex + 1)
+                    splitText(part, separatorIndex + 1)
                     currentBuffer = ""
                 } else {
                     currentBuffer = part

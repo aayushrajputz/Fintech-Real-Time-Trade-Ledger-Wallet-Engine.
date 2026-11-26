@@ -12,15 +12,19 @@ import "./config/redis.js";
 import { correlationMiddleware } from "./middlewares/correlation.middleware.js";
 import client from "prom-client";
 import { metricsMiddleware } from "./middlewares/metrics.middleware.js"
+import { env } from "./config/env.config.js";
 
 const app = express();
 
+app.set("trust proxy", 1);
 
 app.use(metricsMiddleware);
 app.use(correlationMiddleware);
 app.use(express.json());
 app.use(helmet());
-app.use(cors());
+app.use(cors({
+    origin: env.CORS_ORIGIN ? env.CORS_ORIGIN.split(",").map((o) => o.trim()) : true,
+}));
 app.use(cookieParser());
 
 

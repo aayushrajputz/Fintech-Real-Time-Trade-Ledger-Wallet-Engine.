@@ -69,7 +69,11 @@ export class WalletApplicationService {
         }
 
         // 2. DISTRIBUTED IDEMPOTENCY LOCK
-        const idempotencyKey = dto.customIdempotencyKey || `tx:${senderUserId}:${receiverUserId}:${amount}`;
+        // Default key buckets identical transfers into 10-second windows so
+        // accidental double-submits dedupe, but legitimate repeat transfers
+        // are not blocked for 24h.
+        const bucket = Math.floor(Date.now() / 10000);
+        const idempotencyKey = dto.customIdempotencyKey || `tx:${senderUserId}:${receiverUserId}:${amount}:${bucket}`;
         const lock = await IdempotencyCheck.checkAndLock(idempotencyKey);
 
         if (lock.isDuplicate) {
@@ -95,7 +99,7 @@ export class WalletApplicationService {
 
             const response: SafeTransferResponse = {
                 success: true,
-                transactionId: (result as any)?.id || `tx_${Date.now()}`,
+                transactionId: result?.senderLedgerEntry?.id || result?.receiverLedgerEntry?.id || `tx_${Date.now()}`,
                 senderUserId,
                 receiverUserId,
                 amount,

@@ -7,13 +7,21 @@ import (
 	"log"
 	"matching-engine/engine"
 	"matching-engine/models"
+	"os"
 
 	"github.com/segmentio/kafka-go"
 )
 
+func kafkaBrokers() []string {
+	if brokers := os.Getenv("KAFKA_BROKERS"); brokers != "" {
+		return []string{brokers}
+	}
+	return []string{"localhost:9092"}
+}
+
 func StartKafkaConsumer(orderBook *engine.OrderBook) {
 	reader := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:  []string{"localhost:9092"},
+		Brokers:  kafkaBrokers(),
 		Topic:    "order-events",
 		GroupID:  "go-matching-group",
 		MinBytes: 10 * 1024,
@@ -21,15 +29,7 @@ func StartKafkaConsumer(orderBook *engine.OrderBook) {
 	})
 
 	defer reader.Close()
-	orderChan := make(chan models.Order, 10000)
-	go func() {
-		for order := range orderChan {
-			orderBook.AddOrder(order)
-			orderBook.MatchOrders()
-		}
-
-	}()
-	fmt.Println("High-Speed Goroutine Worker Pool & Channel Listening on topic: order-events...")
+	fmt.Println("High-Speed OrderBook Worker Listening on topic: order-events...")
 
 	for {
 		msg, err := reader.ReadMessage(context.Background())
@@ -38,15 +38,15 @@ func StartKafkaConsumer(orderBook *engine.OrderBook) {
 			continue
 		}
 
-		go func(rawMsg []byte) {
-			var order models.Order
-			err := json.Unmarshal(rawMsg, &order)
-			if err != nil {
-				log.Printf(" Error parsing order JSON: %v", err)
-				return
-			}
+		// Process messages sequentially in the read loop: preserves ordering
+		// (price-time priority) and bounds memory under burst load.
+		var order models.Order
+		if err := json.Unmarshal(msg.Value, &order); err != nil {
+			log.Printf(" Error parsing order JSON: %v", err)
+			continue
+		}
 
-			orderChan <- order
-		}(msg.Value)
+		orderBook.AddOrder(order)
+		orderBook.MatchOrders()
 	}
 }

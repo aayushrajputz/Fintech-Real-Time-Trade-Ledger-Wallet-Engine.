@@ -33,16 +33,38 @@ model Wallet{
   ledgerEntries  LedgerEntry[] 
 }
 
+enum OrderType {
+  LIMIT
+  MARKET
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+enum OrderStatus {
+  PENDING
+  FILLED
+  CANCELLED
+  FAILED
+}
+
+enum LedgerEntryType {
+  CREDIT
+  DEBIT
+}
+
 model Order {
-  id        String   @id @default(uuid())
+  id        String      @id @default(uuid())
   userId    String
-  user      User     @relation(fields:[userId], references:[id])
+  user      User        @relation(fields:[userId], references:[id])
   symbol    String
-  type      String
-  side      String
-  quantity  Decimal  @db.Decimal(20,4) // ← Add this line!
-  price     Decimal  @db.Decimal(20,4)
-  status    String
+  type      OrderType
+  side      OrderSide
+  quantity  Decimal     @db.Decimal(20,4)
+  price     Decimal     @db.Decimal(20,4)
+  status    OrderStatus
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   tradesBuy Trade[]  @relation("BuyOrder")
@@ -67,8 +89,11 @@ model LedgerEntry{
   id String @id @default(uuid())
   walletId String
   wallet Wallet @relation(fields:[walletId],references:[id])
+  counterpartyWalletId String?
+  asset String?
+  assetAmount Decimal? @db.Decimal(20,8)
   amount Decimal @db.Decimal(20,4)
-  type String
+  type LedgerEntryType
   description String
   balance Decimal @db.Decimal(20,4)
   createdAt DateTime @default(now())
@@ -81,11 +106,23 @@ model DocumentKnowledge{
   category String // e.g  "COMPLIANCE_POLICY", "TRANSACTION_AUDIT", "USER_PREFERENCE",
   userId String ?
 
-  // 1536-dimensional vector for OpenAI embeddings 
+  // 1536-dimensional vector for Gemini embeddings (gemini-embedding-001)
 
   embedding Unsupported("vector(1536)")?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@map("document_knowledge")
   
+}
+
+model AssetBalance {
+  id        String   @id @default(uuid())
+  userId    String
+  asset     String   // e.g. "BTC", "ETH"
+  balance   Decimal  @db.Decimal(20,8) @default(0)
+  locked    Decimal  @db.Decimal(20,8) @default(0)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([userId, asset])
 }

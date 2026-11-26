@@ -4,9 +4,9 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
 export async function generateEmbedding(text: string): Promise<number[]> {
     const response = await ai.models.embedContent({
-        model: "gemini-embedding-2",
+        model: "gemini-embedding-001",
         contents: text.replace(/\n/g, " "),
-        config: { outputDimensionality: 768 },
+        config: { outputDimensionality: 1536 },
     });
     const embeddingValues = response.embeddings?.[0]?.values;
     if (!embeddingValues) {

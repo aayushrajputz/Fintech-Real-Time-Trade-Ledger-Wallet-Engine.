@@ -9,7 +9,7 @@ export const httpRequestCounter = new client.Counter({
     help: "Total number of HTTP requests processed",
     labelNames: ["method", "route", "status_code"]
 });
-export const httpRequestDurationMicroseconds = new client.Histogram({
+export const httpRequestDurationSeconds = new client.Histogram({
     name: "http_request_duration_seconds",
     help: "Duration of HTTP requests in seconds",
     labelNames: ["method", "route", "status_code"],
@@ -22,7 +22,7 @@ export const metricsMiddleware = (req: Request, res: Response, next: NextFunctio
         const route = req.route ? req.route.path : req.baseUrl || req.path;
         const statusCode = res.statusCode.toString();
         httpRequestCounter.labels(req.method, route, statusCode).inc();
-        httpRequestDurationMicroseconds.labels(req.method, route, statusCode).observe(responseTimeInSeconds);
+        httpRequestDurationSeconds.labels(req.method, route, statusCode).observe(responseTimeInSeconds);
     });
     next();
 };

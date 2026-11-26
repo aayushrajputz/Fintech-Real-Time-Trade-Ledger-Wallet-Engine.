@@ -1,7 +1,6 @@
 import { ChatOpenAI } from "@langchain/openai";
 import { HumanMessage } from "@langchain/core/messages";
 import { MODEL_CONFIG } from "../utils/model.router.js";
-import { GenerateContentResponse } from "@google/genai";
 
 export interface RagDocs {
     id: string,
@@ -70,12 +69,12 @@ Return ONLY the raw JSON object, without markdown blocks.`;
     const responseText = (response.content as string).replace(/```json|```/g, "").trim();
 
     try {
-        const prased = JSON.parse(responseText);
+        const parsed = JSON.parse(responseText);
         return {
-            score: prased.score ?? 0,
-            isFaithfull: (prased.score ?? 0) >= 0.8,
-            reasoning: prased.reasoning || "Evaluated successfully",
-            hallucinatedClaims: prased.hallucinatedClaims || [] // as empty array
+            score: parsed.score ?? 0,
+            isFaithfull: (parsed.score ?? 0) >= 0.8,
+            reasoning: parsed.reasoning || "Evaluated successfully",
+            hallucinatedClaims: parsed.hallucinatedClaims || [] // as empty array
         };
     } catch {
         return {
@@ -115,11 +114,11 @@ export async function evaluateRelevanceAnswer(userQuestion: string, generatedAns
     const responseText = (response.content as string).replace(/```json|```/g, "").trim();
 
     try {
-        const prased = JSON.parse(responseText);
+        const parsed = JSON.parse(responseText);
         return {
-            score: prased.score ?? 0,
-            isRelevant: (prased.score ?? 0) >= 0.75,
-            reasoning: prased.reasoning || "Evaluated successfully"
+            score: parsed.score ?? 0,
+            isRelevant: (parsed.score ?? 0) >= 0.75,
+            reasoning: parsed.reasoning || "Evaluated successfully"
         }
     } catch {
         return {

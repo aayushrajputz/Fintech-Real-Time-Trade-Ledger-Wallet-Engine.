@@ -6,16 +6,30 @@ const analyticsConsumer = kafka.consumer({ groupId: "analytics-group" });
 
 export const runAnalyticsConsumer = async () => {
     try {
-        await analyticsConsumer.connect();
+        const maxAttempts = 5;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                await analyticsConsumer.connect();
+                await analyticsConsumer.subscribe({ topic: "order-events", fromBeginning: true });
+                break;
+            } catch (err) {
+                if (attempt === maxAttempts) throw err;
+                logger.error(`[Kafka Analytics Service] Connect attempt ${attempt}/${maxAttempts} failed`, err);
+                await new Promise((r) => setTimeout(r, 1000 * attempt));
+            }
+        }
         logger.info("[Kafka Analytics Service] Connected successfully")
-        await analyticsConsumer.subscribe({ topic: "order-events", fromBeginning: true });
         await analyticsConsumer.run({
             eachMessage: async ({ topic, partition, message }) => {
                 const messageValue = message.value?.toString();
                 if (!messageValue)
                     return
-                const eventData = JSON.parse(messageValue)
-                logger.info(`Analytics Stream Logged Transaction for audit: Order by user[${eventData.userId}] for symbol[${eventData.symbol}]`)
+                try {
+                    const eventData = JSON.parse(messageValue)
+                    logger.info(`Analytics Stream Logged Transaction for audit: Order by user[${eventData.userId}] for symbol[${eventData.symbol}]`)
+                } catch (parseErr) {
+                    logger.error("[Kafka Analytics Service] Malformed message skipped", parseErr);
+                }
             }
         })
     } catch (error) {

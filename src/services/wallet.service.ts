@@ -1,5 +1,6 @@
 import { BadRequestError } from "../errors/app-errors.js";
 import * as walletRepo from "../repositories/wallet.repository.js";
+import { prisma } from "../config/db.js";
 import { redis } from "../config/redis.js";
 
 // Helper: Sync wallet balance from PostgreSQL to Redis Hash
@@ -89,6 +90,36 @@ export const transfer = async (senderUserId: string, receiverUserId: string, amo
     return result;
 }
 
+
+// Sandbox faucet: credits crypto balance for development/testing only.
+// Route layer guarantees this never runs in production.
+export const airdrop = async (userId: string, asset: string, amount: number) => {
+    return await prisma.$transaction(async (tx: any) => {
+        await tx.$executeRaw`
+            INSERT INTO "AssetBalance" (id, "userId", asset, balance, locked, "updatedAt", "createdAt")
+            VALUES (gen_random_uuid()::text, ${userId}, ${asset}, ${amount}, 0, NOW(), NOW())
+            ON CONFLICT ("userId", asset)
+            DO UPDATE SET balance = "AssetBalance".balance + ${amount}, "updatedAt" = NOW()
+        `;
+
+        const wallet = await tx.wallet.findUnique({ where: { userId } });
+        if (wallet) {
+            await tx.ledgerEntry.create({
+                data: {
+                    walletId: wallet.id,
+                    asset,
+                    assetAmount: amount,
+                    amount: 0,
+                    type: "CREDIT",
+                    description: `Faucet airdrop: +${amount} ${asset}`,
+                    balance: wallet.balance,
+                }
+            });
+        }
+
+        return { userId, asset, amount };
+    });
+};
 
 export const ledgerHistory = async (userId: string, limit: number, cursor?: string) => {
     const wallet = await walletRepo.findByUserId(userId);

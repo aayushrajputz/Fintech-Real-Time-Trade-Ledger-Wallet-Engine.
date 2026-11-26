@@ -22,3 +22,15 @@ export const transferSchema = z.object({
         amount: positiveAmount.max(1000000, "Transfer limit exceeded"),
     })
 })
+
+const FAUCET_ASSETS = ["BTC", "ETH", "SOL", "USDT", "USDC", "BNB"] as const;
+
+export const airdropSchema = z.object({
+    body: z.object({
+        asset: z.enum(FAUCET_ASSETS, { message: "Unsupported asset" }),
+        amount: z.number()
+            .positive("Amount must be positive")
+            .max(100, "Faucet amount too large")
+            .refine((v) => Number.isFinite(v), "Amount must be finite"),
+    })
+})

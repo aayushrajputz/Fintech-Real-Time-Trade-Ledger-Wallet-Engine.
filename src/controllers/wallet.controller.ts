@@ -63,6 +63,21 @@ export const transfer = async (req: Request, res: Response, next: NextFunction) 
     }
 }
 
+export const airdrop = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const userId = req.user!.id;
+        const { asset, amount } = req.body;
+        const result = await walletService.airdrop(userId, asset, Number(amount));
+        res.status(200).json({
+            success: true,
+            message: `Faucet: credited ${amount} ${asset}`,
+            result
+        })
+    } catch (error) {
+        next(error)
+    }
+}
+
 export const getHistory = async (req: Request, res: Response, next: NextFunction) => {
     try {
         const userId = req.user?.id;

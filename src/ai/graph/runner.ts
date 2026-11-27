@@ -2,6 +2,7 @@ import { HumanMessage, SystemMessage } from "@langchain/core/messages"
 import { multiAgentGraph } from "./multi_agent/graph.js"
 import { getAgentSystemPrompt, AuthUserContext } from "../runner.js"
 import type { Response } from "express";
+import { createTracer } from "../utils/tracer.js";
 
 export async function runGraphAgent(userPrompt: string, user: AuthUserContext) {
     if (!user?.id) return "Authentication required. Please login first.";
@@ -58,11 +59,12 @@ export async function streamGraphAgent(
         res.end();
         return;
     }
-
+    const tracer = createTracer(user.id)
     const config = {
         configurable: {
             thread_id: `user_session_${user.id}`
         },
+        callbacks: [tracer],
         signal // AbortSignal LangGraph ko pass ho gaya!
     };
 
@@ -132,8 +134,9 @@ export async function streamGraphAgent(
         const finalContent = typeof lastMsg?.content === "string"
             ? lastMsg.content
             : JSON.stringify(lastMsg?.content ?? "");
-
-        emit("done", { message: " Agent completed.", final: finalContent });
+        const summary = tracer.getSummary();
+        console.log(`trace summary`, JSON.stringify(summary));
+        emit("done", { message: "Agent Completed.", final: finalContent })
 
     } catch (err: any) {
         if (signal?.aborted) {

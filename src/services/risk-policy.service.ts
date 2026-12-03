@@ -1,5 +1,6 @@
 import { prisma } from "../config/db.js";
 import { redis } from "../config/redis.js";
+import { auditEntityGraph } from "../ai/rag/graph.service.js";
 
 export interface RiskEvaluationInput {
     senderUserId: string;
@@ -83,6 +84,18 @@ export async function evaluateTransferRisk(
         score += 30;
         reasons.push("AMOUNT_ANOMALY_3X");
     }
+    // 4. GraphRAG / Blacklisted Counterparty Check (+20)
+    let graphCycleDetected = false;
+    try {
+        const graphReport = await auditEntityGraph(input.recipientUserId, 2);
+        if (graphReport.hasBlacklistedConnection || graphReport.highestRiskScore >= 0.7) {
+            graphCycleDetected = true;
+            score += 20;
+            reasons.push("GRAPH_RISK_CONNECTION");
+        }
+    } catch {
+        // Best-effort GraphRAG check
+    }
 
     return {
         score,
@@ -93,6 +106,7 @@ export async function evaluateTransferRisk(
             isNewBeneficiary,
             historicalAverageAmount,
             amountDeviationRatio,
+            graphCycleDetected,
         },
     };
 }

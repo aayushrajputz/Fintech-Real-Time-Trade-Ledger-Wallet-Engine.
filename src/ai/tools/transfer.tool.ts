@@ -1,11 +1,15 @@
 import { evaluateTransferRisk } from "../../services/risk-policy.service.js";
 import { redis } from "../../config/redis.js";
+import { createApprovalChallenge } from "../../services/hitl-approval.service.js";
+
 
 export type GuardedTransferResult =
     | {
         status: "SUSPENDED_REQUIRES_2FA";
         score: number;
         reasons: string[];
+        approvalToken: string;
+        expiresInSeconds: number;
         message: string;
     }
     | {
@@ -18,9 +22,8 @@ export async function executeGuardedTransfer(
     senderUserId: string,
     recipientUserId: string,
     amount: number,
-    executeLedgerTransfer: () => Promise<GuardedTransferResult>
-
-) {
+    executeLedgerTransfer: () => Promise<unknown>
+): Promise<GuardedTransferResult> {
     const risk = await evaluateTransferRisk({
         senderUserId,
         recipientUserId,
@@ -28,17 +31,24 @@ export async function executeGuardedTransfer(
     });
 
     if (risk.action === "SUSPEND") {
+        const challenge = await createApprovalChallenge({
+            senderUserId,
+            recipientUserId,
+            amount,
+        });
+
         return {
             status: "SUSPENDED_REQUIRES_2FA",
             score: risk.score,
             reasons: risk.reasons,
+            approvalToken: challenge.approvalToken,
+            expiresInSeconds: challenge.expiresInSeconds,
             message: `Transfer of ${amount} suspended for 2FA approval (Risk Score: ${risk.score}/100).`,
         };
     }
 
     const result = await executeLedgerTransfer();
 
-    // Record successful transfer in 1-hour velocity window
     const velocityKey = `risk:velocity:${senderUserId}`;
     const count = await redis.incr(velocityKey);
     if (count === 1) {

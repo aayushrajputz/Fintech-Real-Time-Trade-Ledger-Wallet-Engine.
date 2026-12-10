@@ -21,7 +21,7 @@ vi.mock("../../../config/redis.js", () => ({
     },
 }));
 
-describe("🔐 Day 24: Async 2FA & HITL Security Audit", () => {
+describe(" Day 24: Async 2FA & HITL Security Audit", () => {
     beforeEach(() => {
         mockStore.clear();
         vi.clearAllMocks();

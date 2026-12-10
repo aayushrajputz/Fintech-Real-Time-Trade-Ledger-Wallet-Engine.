@@ -116,6 +116,15 @@ Tested under synthetic high-concurrency traffic with K6 load generators:
 
 ---
 
+## 🛡️ Enterprise AI Guardrails & Safe Financial Workflows (Days 20–25)
+
+- **Multi-Factor Risk Policy Engine (RAY Architecture)** (`src/services/risk-policy.service.ts`): Evaluates every AI-initiated transfer across 4 deterministic signals — 1-hour Redis velocity (`+25`), new beneficiary novelty (`+25`), 3x historical amount deviation (`+30`), and GraphRAG counterparty risk (`+20`). Transactions scoring `>= 40` are automatically suspended before any ledger debit.
+- **Async 2FA & HITL Approval** (`src/services/hitl-approval.service.ts`): Generates HMAC-SHA256 signed, single-use approval tokens in Redis (`GETDEL` with 300s TTL) verified via constant-time `crypto.timingSafeEqual` and strict owner binding to prevent replay and cross-user IDOR bypasses.
+- **Prompt Injection & DB Error Sanitization** (`src/ai/runner.ts`, `src/ai/utils/security-guardrails.ts`): Blocks direct adversarial prompts, redacts indirect prompt injections inside untrusted DB strings (`<untrusted_data>` isolation), and strips raw Prisma/PostgreSQL schema details before returning errors to the LLM context.
+- **AI Observability & GraphRAG** (`src/ai/utils/tracer.ts`, `src/ai/rag/graph.service.ts`): Prometheus span/token metrics (`finflow_ai_span_duration_seconds`, `finflow_ai_tokens_total`) and multi-hop BFS entity graph auditing.
+
+---
+
 ## 🛠️ AI Financial Tools & Capability Matrix
 
 The Agentic Copilot dynamically plans, chains, and executes the following 6 core deterministic tools:

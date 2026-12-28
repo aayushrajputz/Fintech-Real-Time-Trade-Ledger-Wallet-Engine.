@@ -183,16 +183,6 @@ export class PriceTimePriorityMatching implements MatchingStrategy {
                 // 5. Ledger audit trail with counterparty links
                 await tx.ledgerEntry.create({
                     data: {
-                        walletId: buyWalletId,
-                        counterpartyWalletId: sellWalletId,
-                        amount: tradeCost,
-                        type: "DEBIT",
-                        description: `Trade Executed: Bought ${newOrder.symbol}`,
-                        balance: buyWallet.balance
-                    }
-                });
-                await tx.ledgerEntry.create({
-                    data: {
                         walletId: sellWalletId,
                         counterpartyWalletId: buyWalletId,
                         amount: tradeCost,

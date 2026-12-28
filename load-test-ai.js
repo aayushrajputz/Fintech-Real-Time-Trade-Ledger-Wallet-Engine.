@@ -18,7 +18,10 @@ export const options = {
 };
 
 const BASE_URL = __ENV.TARGET_URL || 'http://localhost:3000';
-const JWT_TOKEN = __ENV.AUTH_TOKEN || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJsb2FkLXRlc3QtYmVuY2htYXJrLXVzZXIiLCJlbWFpbCI6ImJlbmNobWFya0BmaW5mbG93LmludGVybmFsIiwibmFtZSI6IkxvYWQgVGVzdCBSdW5uZXIiLCJpYXQiOjE3OTU5Mzk0MjYsImV4cCI6MTc5NjU0NDIyNn0.V3LyzfT23mTGSfbb3yxWmptqfTCLD3lw2-ahenkO5rc';
+const JWT_TOKEN = __ENV.AUTH_TOKEN;
+if (!JWT_TOKEN) {
+    throw new Error('AUTH_TOKEN env var is required (run: k6 run -e AUTH_TOKEN=<jwt> load-test-ai.js)');
+}
 
 const TEST_PROMPTS = [
     "What is my current wallet balance?",

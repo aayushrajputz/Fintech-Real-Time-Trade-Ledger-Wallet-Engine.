@@ -28,6 +28,32 @@
 
 ## 🏛️ System Architecture
 
+```mermaid
+flowchart TD
+    Client["Clients / Web / K6 Load Generator"] -->|HTTPS / SSE / WS| Gateway["Node.js Express API Gateway"]
+    Razorpay["Razorpay Payment Gateway"] -->|HMAC-SHA256 Webhook| Gateway
+
+    subgraph CoreEngine ["High-Throughput Trading & Ledger"]
+        Gateway -->|Redis Lua Reserve| Redis["Redis 7 (Locks, Cache, HITL Tokens)"]
+        Gateway -->|Idempotent Enqueue| Kafka["Apache Kafka (order-events)"]
+        Kafka -->|go-matching-group| GoEngine["Golang Order Matching Engine"]
+        GoEngine -->|matched-trades| Settlement["Trade Settlement Worker"]
+        Settlement -->|ACID Double-Entry| Postgres["PostgreSQL 16 + pgvector"]
+        Settlement -->|Real-time Push| WS["WebSocket Server (/ws)"]
+        WS -->|Order FILLED| Client
+    end
+
+    subgraph AgenticAI ["Agentic AI & Enterprise Guardrails"]
+        Gateway -->|Prompt + Sanitization| LangGraph["LangGraph Multi-Agent Supervisor"]
+        LangGraph -->|GraphRAG BFS| Postgres
+        LangGraph -->|Transfer Intent| RiskEngine["RAY Multi-Factor Risk Engine"]
+        RiskEngine -->|Score < 40| Settlement
+        RiskEngine -->|Score >= 40| HITL["Async 2FA HITL (HMAC + GETDEL)"]
+        LangGraph -->|SHA-256 Hash Chain| Audit["Immutable Audit Trail"]
+        LangGraph -->|SIMULATE / PAPER / LIVE| Rebalance["Staged Rebalancing Agent"]
+    end
+```
+
 ```
                                       [ Clients / Web / K6 Load Generator ]
                                                         │
@@ -116,12 +142,15 @@ Tested under synthetic high-concurrency traffic with K6 load generators:
 
 ---
 
-## 🛡️ Enterprise AI Guardrails & Safe Financial Workflows (Days 20–25)
+## 🛡️ Enterprise AI Guardrails & Safe Financial Workflows (Days 20–30)
 
 - **Multi-Factor Risk Policy Engine (RAY Architecture)** (`src/services/risk-policy.service.ts`): Evaluates every AI-initiated transfer across 4 deterministic signals — 1-hour Redis velocity (`+25`), new beneficiary novelty (`+25`), 3x historical amount deviation (`+30`), and GraphRAG counterparty risk (`+20`). Transactions scoring `>= 40` are automatically suspended before any ledger debit.
 - **Async 2FA & HITL Approval** (`src/services/hitl-approval.service.ts`): Generates HMAC-SHA256 signed, single-use approval tokens in Redis (`GETDEL` with 300s TTL) verified via constant-time `crypto.timingSafeEqual` and strict owner binding to prevent replay and cross-user IDOR bypasses.
 - **Prompt Injection & DB Error Sanitization** (`src/ai/runner.ts`, `src/ai/utils/security-guardrails.ts`): Blocks direct adversarial prompts, redacts indirect prompt injections inside untrusted DB strings (`<untrusted_data>` isolation), and strips raw Prisma/PostgreSQL schema details before returning errors to the LLM context.
-- **AI Observability & GraphRAG** (`src/ai/utils/tracer.ts`, `src/ai/rag/graph.service.ts`): Prometheus span/token metrics (`finflow_ai_span_duration_seconds`, `finflow_ai_tokens_total`) and multi-hop BFS entity graph auditing.
+- **Cryptographic Hash-Chained Audit Trail** (`src/services/audit-trail.service.ts`): SHA-256 hash-linked audit log (`prevHash` $\rightarrow$ `GENESIS`) with `verifyAuditChain()` for tamper-evident compliance verification.
+- **Staged Autonomous Rebalancing Agent** (`src/services/rebalance.service.ts`): 3-stage progressive rollout (`SIMULATE` $\rightarrow$ `PAPER` $\rightarrow$ `LIVE_GUARDED`) with 2% minimum drift threshold, 0.1% paper fee simulation, and hard `maxTradeValueInr` caps + explicit confirmation.
+- **AI Observability, Chaos Recovery & Eval Suite** (`src/ai/utils/tracer.ts`, `src/ai/tests/unit/chaos-recovery.test.ts`, `src/ai/tests/unit/eval-suite.test.ts`): Prometheus span/token metrics, DB/Redis outage resilience tests, and automated 4-category AI evaluation benchmark suite.
+- **Real-World Payments & Live Notifications** (`src/controllers/razorpay-webhook.controller.ts`, `src/services/ws-notification.service.ts`): HMAC-SHA256 verified Razorpay deposit webhook with Redis idempotency (`webhook:rzp:<paymentId>`), and JWT-authenticated WebSocket server (`/ws`) for real-time order status updates (`PENDING` $\rightarrow$ `FILLED`).
 
 ---
 

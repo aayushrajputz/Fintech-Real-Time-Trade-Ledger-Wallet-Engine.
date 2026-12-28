@@ -150,7 +150,7 @@ Tested under synthetic high-concurrency traffic with K6 load generators:
 - **Cryptographic Hash-Chained Audit Trail** (`src/services/audit-trail.service.ts`): SHA-256 hash-linked audit log (`prevHash` $\rightarrow$ `GENESIS`) with `verifyAuditChain()` for tamper-evident compliance verification.
 - **Staged Autonomous Rebalancing Agent** (`src/services/rebalance.service.ts`): 3-stage progressive rollout (`SIMULATE` $\rightarrow$ `PAPER` $\rightarrow$ `LIVE_GUARDED`) with 2% minimum drift threshold, 0.1% paper fee simulation, and hard `maxTradeValueInr` caps + explicit confirmation.
 - **AI Observability, Chaos Recovery & Eval Suite** (`src/ai/utils/tracer.ts`, `src/ai/tests/unit/chaos-recovery.test.ts`, `src/ai/tests/unit/eval-suite.test.ts`): Prometheus span/token metrics, DB/Redis outage resilience tests, and automated 4-category AI evaluation benchmark suite.
-- **Real-World Payments & Live Notifications** (`src/controllers/razorpay-webhook.controller.ts`, `src/services/ws-notification.service.ts`): HMAC-SHA256 verified Razorpay deposit webhook with Redis idempotency (`webhook:rzp:<paymentId>`), and JWT-authenticated WebSocket server (`/ws`) for real-time order status updates (`PENDING` $\rightarrow$ `FILLED`).
+- **Real-World Payments, VPA & Live Notifications** (`src/services/vpa.service.ts`, `src/controllers/razorpay-webhook.controller.ts`, `src/services/ws-notification.service.ts`): UPI-style unique VPA handles (`alice@finflow`) with Redis-cached O(1) resolution, HMAC-SHA256 verified Razorpay deposit webhook with Redis idempotency (`webhook:rzp:<paymentId>`), and JWT-authenticated WebSocket server (`/ws`) for real-time order status updates (`PENDING` $\rightarrow$ `FILLED`).
 
 ---
 

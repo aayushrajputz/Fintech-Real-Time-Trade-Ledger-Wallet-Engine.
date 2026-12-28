@@ -28,6 +28,32 @@
 
 ## 🏛️ System Architecture
 
+```mermaid
+flowchart TD
+    Client["Clients / Web / K6 Load Generator"] -->|HTTPS / SSE / WS| Gateway["Node.js Express API Gateway"]
+    Razorpay["Razorpay Payment Gateway"] -->|HMAC-SHA256 Webhook| Gateway
+
+    subgraph CoreEngine ["High-Throughput Trading & Ledger"]
+        Gateway -->|Redis Lua Reserve| Redis["Redis 7 (Locks, Cache, HITL Tokens)"]
+        Gateway -->|Idempotent Enqueue| Kafka["Apache Kafka (order-events)"]
+        Kafka -->|go-matching-group| GoEngine["Golang Order Matching Engine"]
+        GoEngine -->|matched-trades| Settlement["Trade Settlement Worker"]
+        Settlement -->|ACID Double-Entry| Postgres["PostgreSQL 16 + pgvector"]
+        Settlement -->|Real-time Push| WS["WebSocket Server (/ws)"]
+        WS -->|Order FILLED| Client
+    end
+
+    subgraph AgenticAI ["Agentic AI & Enterprise Guardrails"]
+        Gateway -->|Prompt + Sanitization| LangGraph["LangGraph Multi-Agent Supervisor"]
+        LangGraph -->|GraphRAG BFS| Postgres
+        LangGraph -->|Transfer Intent| RiskEngine["RAY Multi-Factor Risk Engine"]
+        RiskEngine -->|Score < 40| Settlement
+        RiskEngine -->|Score >= 40| HITL["Async 2FA HITL (HMAC + GETDEL)"]
+        LangGraph -->|SHA-256 Hash Chain| Audit["Immutable Audit Trail"]
+        LangGraph -->|SIMULATE / PAPER / LIVE| Rebalance["Staged Rebalancing Agent"]
+    end
+```
+
 ```
                                       [ Clients / Web / K6 Load Generator ]
                                                         │

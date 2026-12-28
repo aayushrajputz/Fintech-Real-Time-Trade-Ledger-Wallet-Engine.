@@ -18,7 +18,11 @@ export function verifyRazorpaySignature(
 }
 export async function handleRazorpayWebhook(req: Request, res: Response) {
     const signature = req.headers["x-razorpay-signature"] as string | undefined;
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET || "rzp_test_webhook_secret";
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    if (!secret) {
+        return res.status(500).json({ success: false, message: "RAZORPAY_WEBHOOK_SECRET is not configured" });
+    }
 
     if (!signature || !verifyRazorpaySignature(JSON.stringify(req.body), signature, secret)) {
         return res.status(401).json({ success: false, message: "Invalid Razorpay signature" });

@@ -3,7 +3,7 @@ package models
 import "fmt"
 
 type Order struct {
-	ID       string  `json:"id"`
+	ID       string  `json:"orderId"`
 	UserId   string  `json:"userId"`
 	Symbol   string  `json:"symbol"`
 	Side     string  `json:"side"`

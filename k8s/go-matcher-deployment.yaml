@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finflow-go-matcher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: finflow-go-matcher
+  template:
+    metadata:
+      labels:
+        app: finflow-go-matcher
+    spec:
+      containers:
+        - name: finflow-go-matcher
+          image: finflow-go-matcher:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: KAFKA_BROKERS
+              value: "host.docker.internal:9092"

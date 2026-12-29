@@ -6,6 +6,8 @@ import { connectKafkaProducer } from "./services/kafka.service.js";
 import { runKafkaConsumer } from "./services/kafka.consumer.js";
 import { runAnalyticsConsumer } from "./services/analytics.consumer.js";
 import { initWebSocketServer } from "./services/ws-notification.service.js";
+import { runTradeSettlementConsumer } from "./services/kafka.consumer.js";
+
 
 connectKafkaProducer()
 runKafkaConsumer();
@@ -14,5 +16,9 @@ startCheckpointPruner();
 const server = app.listen(env.PORT, () => {
     console.log(`Server running on port ${env.PORT}`);
 });
+
+
+runTradeSettlementConsumer()
+
 initWebSocketServer(server);
 

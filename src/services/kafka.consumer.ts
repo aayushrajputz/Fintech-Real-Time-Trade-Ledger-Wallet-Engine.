@@ -3,6 +3,8 @@ import { logger } from "../utils/logger.js";
 import { redis } from "../config/redis.js";
 import { matchOrder } from "./matching.service.js";
 import { prisma } from "../config/db.js";
+import { kafka } from "../config/kafka.js";
+import { notifyUser } from "./ws-notification.service.js";
 
 const DEDUP_TTL_SECONDS = 86400;
 
@@ -88,4 +90,40 @@ export const runKafkaConsumer = async () => {
     } catch (error) {
         logger.error("[Kafka Stream] Failed to Connect or Listen to Kafka", error);
     }
+};
+const tradeConsumer = kafka.consumer({ groupId: "node-trade-settlement-group" });
+
+export const runTradeSettlementConsumer = async () => {
+    await connectWithRetry(async () => {
+        await tradeConsumer.connect();
+        await tradeConsumer.subscribe({ topic: "trade-events", fromBeginning: false });
+    });
+    logger.info("Connected to Go Trade Settlement Consumer (trade-events)");
+
+    await tradeConsumer.run({
+        eachMessage: async ({ message }) => {
+            const raw = message.value?.toString();
+            if (!raw) return;
+
+            const trade = JSON.parse(raw) as {
+                buyOrderId: string;
+                sellOrderId: string;
+                symbol: string;
+                price: number;
+                quantity: number;
+            };
+
+            const dedupKey = `trade:settled:${trade.buyOrderId}:${trade.sellOrderId}`;
+            const acquired = await redis.set(dedupKey, "1", "EX", DEDUP_TTL_SECONDS, "NX");
+            if (!acquired) return;
+
+            const [buyOrder, sellOrder] = await Promise.all([
+                prisma.order.update({ where: { id: trade.buyOrderId }, data: { status: "FILLED" } }),
+                prisma.order.update({ where: { id: trade.sellOrderId }, data: { status: "FILLED" } }),
+            ]);
+
+            notifyUser(buyOrder.userId, "order:updated", { orderId: buyOrder.id, status: "FILLED" });
+            notifyUser(sellOrder.userId, "order:updated", { orderId: sellOrder.id, status: "FILLED" });
+        },
+    });
 };

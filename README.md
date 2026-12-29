@@ -491,7 +491,7 @@ The following table distinguishes integrated functionality from modules that sti
 | Razorpay webhook | Integrated (`POST /api/v1/webhook/razorpay` with HMAC-SHA256 + Redis idempotency) |
 | WebSocket notifications | Integrated (`/ws` initialized on HTTP server with JWT auth) |
 | Kubernetes deployment | Multi-stage `Dockerfile` + 2-replica Deployment + `NodePort 30080` Service (`k8s/`) |
-| Go matching engine | Standalone prototype; trade events not settled by application |
+| Go matching engine | Integrated via Kafka (`order-events` $\rightarrow$ Go $\rightarrow$ `trade-events` $\rightarrow$ `runTradeSettlementConsumer` + WebSocket) |
 | Reservation failure recovery | Requires additional recovery and reconciliation handling |
 
 ## Roadmap
@@ -501,7 +501,7 @@ The following table distinguishes integrated functionality from modules that sti
 - [ ] Wire `resolveVpaToUser` into P2P transfers (signup VPA generation already wired).
 - [x] Register the Razorpay webhook with signature verification (`POST /api/v1/webhook/razorpay`).
 - [x] Initialise the WebSocket server (`/ws` in `src/server.ts`).
-- [ ] Complete Go matching-engine integration.
+- [x] Complete Go matching-engine integration (`runTradeSettlementConsumer` on `trade-events`).
 - [ ] Implement reservation expiry and safe release workflows.
 - [ ] Add durable reconciliation for failed asynchronous processing.
 - [ ] Strengthen duplicate-event protection across processing paths.

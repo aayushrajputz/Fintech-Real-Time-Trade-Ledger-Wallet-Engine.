@@ -1,514 +1,625 @@
-# FinFlow Core
+# FinFlow
+### Real-Time Trade Ledger & AI-Powered Financial Operations Engine
 
-**A real-time fintech backend for wallet management, trade execution, and agent-assisted financial operations.**
+**A distributed fintech backend combining wallet infrastructure, event-driven order processing, risk controls, and agentic AI.**
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)](https://redis.io/)
-[![Kafka](https://img.shields.io/badge/Kafka-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
-[![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Go](https://img.shields.io/badge/Go-Matching%20Service-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Kafka](https://img.shields.io/badge/Apache%20Kafka-Event%20Streaming-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-Multi--Agent-1C3C3C?logo=langchain&logoColor=white)](https://www.langchain.com/langgraph)
 
-FinFlow Core is a fintech backend that manages INR wallets, crypto asset balances, limit orders, and transaction ledger operations.
+</div>
 
-It combines a TypeScript API, PostgreSQL-backed financial operations, Redis-based infrastructure, asynchronous job processing, and a LangGraph-powered AI co-pilot.
+---
 
-Authenticated users can interact with wallet and trading functionality through REST APIs or natural-language AI workflows.
+## Overview
 
-> **Project maturity:** Development project. Some modules are integrated, while others remain standalone prototypes or incomplete integrations. See [Project Status](#project-status).
+FinFlow is a backend engineering project exploring the systems behind real-time financial applications. It brings together a transactional wallet and ledger API, asynchronous order processing, a matching-engine service, and an AI interface for authenticated financial operations.
 
-## Contents
+The platform is designed around a simple boundary:
 
-- [Features](#features)
-- [Architecture](#architecture)
-- [Order Processing](#order-processing-and-reliability)
-- [Technology Stack](#technology-stack)
-- [Getting Started](#getting-started)
-- [Configuration](#configuration)
-- [API Reference](#api-reference)
-- [AI Co-Pilot](#ai-co-pilot)
-- [Testing](#testing)
-- [Project Structure](#project-structure)
-- [Project Status](#project-status)
-- [Roadmap](#roadmap)
+> **AI can interpret intent and propose an operation. Deterministic backend services own authorization, validation, risk checks, and financial state changes.**
 
-## Features
+The application is composed of a TypeScript API, PostgreSQL persistence, Redis coordination and caching, Kafka event pipelines, and a separate Go matching-engine process. LangGraph coordinates specialized Treasury and Trading agents that call validated backend tools.
 
-### Wallets and ledger
+## At a glance
 
-- INR wallet creation and balance management.
-- Deposits, withdrawals, and peer-to-peer transfers.
-- Transaction history with cursor-based pagination.
-- Decimal-based storage for monetary values and asset quantities.
-- Idempotency keys on supported money-moving endpoints.
-- PostgreSQL-backed transaction records.
+| Area | Implementation |
+|---|---|
+| API | Node.js 22, TypeScript, Express 5 |
+| Persistence | PostgreSQL, Prisma |
+| Vector retrieval | pgvector, PostgreSQL full-text search |
+| Cache and coordination | Redis 7, Lua scripts, BullMQ |
+| Event streaming | Apache Kafka, KafkaJS |
+| Matching service | Go |
+| Agent orchestration | LangGraph, LangChain |
+| AI interfaces | Tool calling, structured output, Server-Sent Events |
+| Real-time notifications | WebSockets |
+| Security controls | JWT, Argon2, Zod validation, rate limiting, idempotency, HITL |
+| Observability | Prometheus metrics, Grafana, Winston |
+| Deployment assets | Docker, Docker Compose, Kubernetes manifests, Nginx |
+| Tests and load scripts | Vitest, Supertest, k6 |
 
-### Trading
+---
 
-- Limit-order placement.
-- Price-time priority matching in the integrated TypeScript matching path.
-- Partial order fills.
-- Fund and asset reservation during order placement.
-- PostgreSQL row-level locking during settlement.
-- Self-match prevention.
-- Asynchronous order processing through BullMQ and Kafka-based paths.
-
-### Authentication and security
-
-- Argon2 password hashing.
-- Short-lived access tokens.
-- Refresh-token rotation and revocation.
-- HTTP-only refresh-token cookies.
-- Zod request validation.
-- Helmet security headers.
-- Redis-backed rate limiting.
-- Prompt-injection screening for AI requests.
-
-### AI co-pilot
-
-- LangGraph supervisor with specialised Treasury and Trading agents.
-- Natural-language wallet and trading interactions.
-- Tool-based execution with authenticated user context.
-- Server-Sent Events for streaming responses.
-- PostgreSQL-backed conversation checkpointing.
-
-### Observability
-
-- Prometheus metrics endpoint.
-- Correlation IDs.
-- Structured logging using Winston.
-- Docker Compose-based local infrastructure.
-
-## Architecture
-
-The application currently has two order-processing paths. They should be treated separately because they use different infrastructure and reservation mechanisms.
-
-### Integrated TypeScript application
+## System architecture
 
 ```mermaid
-flowchart TD
-    Client([Client]) --> API[Express API]
+flowchart TB
+    U[Client / API Consumer] --> N[Nginx]
+    N --> API[FinFlow API<br/>Express + TypeScript]
 
-    API --> REST[REST Order Endpoint]
-    API --> AI[LangGraph Supervisor]
+    API --> AUTH[Authentication & Validation]
+    AUTH --> WALLET[Wallet / Ledger Services]
+    AUTH --> ORDER[Order Application Service]
+    AUTH --> AI[AI Gateway]
 
-    REST --> Redis[(Redis Lua Reservation)]
-    Redis --> BullMQ[BullMQ]
-    BullMQ --> Worker[Order Worker]
+    WALLET --> PG[(PostgreSQL)]
+    WALLET --> REDIS[(Redis)]
+    ORDER --> PG
+    ORDER --> REDIS
+    ORDER --> K[(Kafka)]
 
-    AI --> Treasury[Treasury Agent]
-    AI --> Trading[Trading Agent]
+    K --> MATCH[Matching Engine<br/>Go Service]
+    MATCH --> K
+    K --> SETTLE[Trade / Settlement Consumers]
+    SETTLE --> PG
 
-    Trading --> Kafka[Kafka order-events]
-    Kafka --> Consumer[Node.js Consumer]
+    AI --> LG[LangGraph Supervisor]
+    LG --> TA[Treasury Agent]
+    LG --> TRA[Trading Agent]
+    TA --> TOOLS[Validated Backend Tools]
+    TRA --> TOOLS
+    TOOLS --> WALLET
+    TOOLS --> ORDER
+    AI --> RAG[Hybrid Retrieval / Graph Risk]
+    RAG --> PG
 
-    Worker --> Matcher[TypeScript Matching Engine]
-    Consumer --> Matcher
-
-    Treasury --> DB[(PostgreSQL)]
-    Matcher --> DB
+    API --> WS[WebSocket Notifications]
+    API --> MET[Prometheus Metrics]
+    MET --> G[Grafana]
 ```
 
-### Polyglot Go matching & settlement pipeline
-
-```mermaid
-flowchart LR
-    API[Express API] -->|order-events| Kafka[Apache Kafka]
-    Kafka --> Go[Go Matching Engine]
-    Go -->|trade-events| Settlement[Node.js Trade Settlement Consumer]
-    Settlement --> DB[(PostgreSQL)]
-    Settlement -->|order:updated| WS[WebSocket /ws]
-```
-
-The Go matching engine consumes `order-events`, matches orders in-memory, and emits `trade-events` to Kafka, which `runTradeSettlementConsumer` settles in PostgreSQL and pushes to clients over `/ws`.
-
-### Infrastructure responsibilities
+### Architectural responsibilities
 
 | Component | Responsibility |
 |---|---|
-| PostgreSQL | Persistent financial records and application data |
-| Redis | Wallet cache, reservations, idempotency, rate limiting, token revocation |
-| BullMQ | REST order-processing jobs |
-| Kafka | Asynchronous AI trading events |
-| TypeScript matcher | Integrated order-matching path |
-| Go matcher | High-speed Kafka-backed order-matching service (`trade-events`) |
-| LangGraph | AI workflow orchestration |
+| Express API | HTTP entry point, middleware chain, routing, request lifecycle |
+| Wallet and ledger services | Wallet operations, balance changes, ledger history |
+| Order services | Order validation, application flow, matching coordination |
+| Redis | Idempotency state, rate limits, wallet-related coordination, short-lived approval challenges |
+| PostgreSQL | Durable users, wallets, orders, trades, ledger entries, and AI knowledge records |
+| Kafka | Asynchronous order and trade event transport |
+| Go matching engine | In-memory order-book processing and trade-event publication |
+| LangGraph | Supervisor routing and specialized agent execution |
+| Backend tool dispatcher | Schema validation and authenticated tool execution |
+| Prometheus / Grafana | Metrics collection and visualization |
 
-PostgreSQL is the authoritative persistence layer for financial records. Redis is used for supporting infrastructure and should not be treated as the permanent financial source of truth.
+---
 
-## Order Processing and Reliability
+## Core capabilities
 
-### REST order flow
+### 1. Wallet and ledger infrastructure
 
-The REST order endpoint currently uses the following flow:
+- User registration, login, logout, and refresh-token flows.
+- Wallet creation and authenticated wallet operations.
+- Deposit, withdrawal, transfer, and transaction-history routes.
+- Decimal database columns for financial amounts rather than binary floating-point storage.
+- Ledger entries recording transaction direction, amount, and resulting balance.
+- PostgreSQL transactions for grouped database writes.
+- Redis-backed idempotency middleware to prevent duplicate request execution and replay completed responses.
+- Razorpay `payment.captured` webhook handling with signature verification and duplicate-event protection.
 
-1. The authenticated client submits an order with an idempotency key.
-2. Redis Lua performs the configured balance-reservation operation.
-3. The order is submitted to BullMQ.
-4. A background worker processes the job.
-5. Database transactions and the matching service handle subsequent order processing.
+### 2. Event-driven order processing
 
-### AI trading flow
+- Authenticated order placement through the API.
+- Order-processing components backed by BullMQ and Redis.
+- Kafka producer and consumer services for asynchronous processing.
+- Matching logic with price-time priority, partial fills, and self-match prevention in the TypeScript matching path.
+- A separate Go matching-engine service with per-symbol in-memory order books.
+- Trade events published back to Kafka for downstream processing.
+- Settlement and analytics consumer components.
 
-The AI trading path follows a different sequence:
+### 3. Go matching-engine service
 
-1. The authenticated user sends a natural-language request.
-2. The LangGraph supervisor routes the request to the Trading agent.
-3. The agent invokes the order-placement tool.
-4. The AI order path performs its database-side fund-locking operation.
-5. An order event is published to Kafka.
-6. A Node.js consumer processes the event and invokes the matching service.
+The `matching-engine/` module is a separate Go process. It consumes order events, maintains in-memory books by symbol, and attempts to match crossing buy and sell orders.
 
-### Reliability considerations
+The current order-book implementation includes:
 
-Asynchronous processing introduces failure scenarios that require explicit recovery strategies.
+- Separate buy and sell sides for each symbol.
+- Price ordering: highest bid first and lowest ask first.
+- Stable sorting to preserve insertion order at equal prices.
+- Partial-fill quantity handling.
+- Maker-price execution in the implemented matching routine.
+- Kafka publication of matched trade events.
 
-| Failure scenario | Required handling |
+**Implementation boundary:** the Go order book is currently in-memory. Durable order-book recovery, replicated state, and production-grade failover are not implied by this implementation.
+
+### 4. Agentic AI financial assistant
+
+FinFlow exposes an authenticated AI streaming endpoint backed by LangGraph.
+
+The multi-agent graph contains:
+
+- **Supervisor:** classifies the request and routes it to a specialized worker.
+- **Treasury agent:** handles wallet balance, transfers, transaction history, and user discovery tools.
+- **Trading agent:** handles market ticker and trading-order tools.
+- **Tool dispatcher:** validates arguments and supplies the authenticated user context before executing supported operations.
+
+The graph uses PostgreSQL-backed LangGraph checkpointing and a user-scoped thread identifier.
+
+#### AI execution boundary
+
+```text
+User prompt
+    |
+    v
+Prompt guard + authenticated user context
+    |
+    v
+LangGraph supervisor
+    |
+    +------> Treasury worker
+    |            |
+    |            v
+    |       Validated financial tools
+    |
+    +------> Trading worker
+                 |
+                 v
+            Validated trading tools
+```
+
+The LLM is not the source of truth for wallet balances or transaction state. Financial operations are dispatched to backend handlers, where application rules and persistence logic execute.
+
+### 5. Risk evaluation and human approval
+
+The transfer-risk service combines several signals:
+
+- Transfer velocity from Redis.
+- New-beneficiary detection using ledger history.
+- Deviation from the sender's historical average debit amount.
+- Graph-based counterparty risk signals.
+
+When the risk score reaches the configured suspension threshold, the guarded transfer flow creates a short-lived approval challenge. The token is HMAC-signed, expires after five minutes, and is consumed using Redis `GETDEL` to prevent reuse.
+
+This is an application-level approval mechanism. It should not be represented as a complete regulatory-grade fraud or identity-verification system.
+
+### 6. Retrieval and graph-based risk context
+
+The AI/RAG modules include:
+
+- Document chunking and ingestion.
+- Embedding generation and vector persistence using pgvector.
+- Vector similarity retrieval.
+- PostgreSQL full-text keyword retrieval.
+- Reciprocal Rank Fusion (RRF) to combine ranked retrieval results.
+- Graph traversal over modeled financial entities and relationships.
+- Risk-context generation for downstream evaluation.
+
+The current graph service contains an in-memory set of sample blacklisted entities. External sanctions-list integrations are not included in this repository.
+
+### 7. Real-time interfaces and observability
+
+- Server-Sent Events at the AI streaming endpoint.
+- WebSocket notification service.
+- Correlation middleware for request tracing.
+- Prometheus metrics endpoint at `/metrics`.
+- Prometheus scrape configuration and Grafana service in Docker Compose.
+- Winston-based application logging and AI tracing utilities.
+
+---
+
+## Repository structure
+
+```text
+.
+├── docker/
+│   └── postgres/
+│       └── init.sql
+├── k8s/
+│   ├── deployment.yaml
+│   ├── go-matcher-deployment.yaml
+│   └── service.yaml
+├── matching-engine/
+│   ├── consumer/
+│   ├── engine/
+│   ├── models/
+│   ├── producer/
+│   ├── main.go
+│   ├── go.mod
+│   └── Dockerfile
+├── prisma/
+│   ├── migrations/
+│   └── schema.prisma
+├── scripts/
+│   └── seed-load-user.ts
+├── src/
+│   ├── ai/
+│   │   ├── graph/
+│   │   │   └── multi_agent/
+│   │   ├── rag/
+│   │   ├── schema/
+│   │   ├── tests/
+│   │   ├── tools/
+│   │   └── utils/
+│   ├── config/
+│   ├── controllers/
+│   ├── errors/
+│   ├── middlewares/
+│   ├── repositories/
+│   ├── routes/
+│   ├── scripts/
+│   ├── services/
+│   ├── tests/
+│   │   └── integration/
+│   ├── types/
+│   ├── utils/
+│   ├── validators/
+│   ├── workers/
+│   ├── app.ts
+│   └── server.ts
+├── docker-compose.yml
+├── Dockerfile
+├── nginx.conf
+├── prometheus.yml
+├── load-test.js
+├── load-test-ai.js
+├── hardtest.mjs
+├── package.json
+└── README.md
+```
+
+### Important source areas
+
+| Path | What lives here |
 |---|---|
-| Redis unavailable | Reject or defer new reservation requests |
-| BullMQ worker failure | Retry eligible jobs and reconcile pending reservations |
-| Kafka publish failure | Preserve the order state and retry or compensate |
-| Kafka duplicate delivery | Make consumer-side processing idempotent |
-| Database transaction failure | Roll back the affected database transaction |
-| Matching failure | Keep the order recoverable and reconcile its state |
-| Worker timeout | Verify settlement state before releasing reserved funds |
+| `src/routes/` | Versioned API route definitions |
+| `src/controllers/` | HTTP request handlers |
+| `src/services/` | Wallet, order, risk, approval, Kafka, and notification services |
+| `src/repositories/` | Database access abstractions |
+| `src/middlewares/` | Authentication, validation, correlation, rate limiting, idempotency, and metrics |
+| `src/ai/graph/` | LangGraph state, supervisor, workers, and streaming runner |
+| `src/ai/rag/` | Ingestion, embeddings, vector search, hybrid retrieval, and graph context |
+| `src/ai/tools/` | Guarded AI tool execution |
+| `src/workers/` | Background order worker and checkpoint pruning |
+| `matching-engine/` | Standalone Go Kafka consumer and order-book process |
+| `prisma/` | Data model and SQL migrations |
 
-**Important:** Redis, BullMQ, Kafka, and PostgreSQL do not share one distributed ACID transaction. A successful operation in one system does not automatically guarantee success in another.
+---
 
-The application should not release a reservation solely because a worker timed out. It must first verify whether the corresponding order has already been processed or settled.
+## API reference
 
-### Idempotency
+All application routes are mounted under `/api/v1`.
 
-Idempotency keys help prevent duplicate processing of supported client requests.
+| Method | Endpoint | Authentication | Purpose |
+|---|---|---:|---|
+| `POST` | `/auth/signUp` | No | Create an account |
+| `POST` | `/auth/login` | No | Authenticate and issue tokens |
+| `POST` | `/auth/logout` | Refresh cookie | Revoke refresh session |
+| `POST` | `/auth/refresh` | Refresh cookie | Rotate/refresh tokens |
+| `POST` | `/wallet/create` | Yes | Create a wallet |
+| `POST` | `/wallet/deposit` | Yes | Deposit funds |
+| `POST` | `/wallet/withdraw` | Yes | Withdraw funds |
+| `POST` | `/wallet/transfer` | Yes | Transfer funds |
+| `POST` | `/wallet/airdrop` | Yes | Development faucet; disabled in production |
+| `GET` | `/wallet/history` | Yes | Wallet transaction history |
+| `POST` | `/order/place` | Yes | Place a trading order |
+| `GET` | `/ledger/history` | Yes | Retrieve ledger history |
+| `POST` | `/ai/stream` | Yes | Stream an AI assistant response over SSE |
+| `POST` | `/webhook/razorpay` | Webhook signature | Process Razorpay payment webhook |
+| `GET` | `/metrics` | No route-level auth | Expose Prometheus metrics |
 
-For asynchronous consumers, a separate durable processing guard is necessary. A consumer should identify an event using a stable event or order identifier and enforce uniqueness within the database transaction that performs the financial operation.
+### Request conventions
 
-This protects against duplicate message delivery and acknowledgement failures.
+- Authenticated endpoints use the access token expected by the JWT authentication middleware.
+- Wallet and order mutation routes use the `X-Idempotency-Key` header.
+- Request payloads are validated with Zod schemas.
+- The AI streaming route expects a JSON body containing a non-empty `prompt` string.
+- The Razorpay webhook requires a valid `x-razorpay-signature` header and `RAZORPAY_WEBHOOK_SECRET`.
 
-> The exact retry, reservation-expiry, reconciliation, and compensation guarantees depend on the implemented worker and persistence logic. They should not be interpreted as cross-system exactly-once execution.
+Example order request:
 
-## Technology Stack
+```http
+POST /api/v1/order/place
+Authorization: Bearer <access-token>
+Content-Type: application/json
+X-Idempotency-Key: order-unique-request-001
+```
 
-| Layer | Technology |
+```json
+{
+  "symbol": "BTC_USDT",
+  "type": "LIMIT",
+  "side": "BUY",
+  "quantity": 0.001,
+  "price": 50000
+}
+```
+
+Example AI streaming request:
+
+```http
+POST /api/v1/ai/stream
+Authorization: Bearer <access-token>
+Content-Type: application/json
+Accept: text/event-stream
+```
+
+```json
+{
+  "prompt": "Summarize my recent wallet activity."
+}
+```
+
+The stream emits named SSE events such as `status`, `tool_status`, `token`, `done`, and `error`.
+
+---
+
+## Data model
+
+The Prisma schema currently defines these primary entities:
+
+| Model | Purpose |
 |---|---|
-| API | Node.js, TypeScript, Express 5, Zod |
-| Database | PostgreSQL 15, pgvector, Prisma |
-| Cache and job processing | Redis 7, BullMQ |
-| Event streaming | Apache Kafka, KafkaJS |
-| AI orchestration | LangGraph, LangChain |
-| AI providers | OpenAI-compatible API, Groq-compatible endpoint |
-| Embeddings | Google GenAI |
-| Matching engine | Go, kafka-go |
-| Infrastructure | Docker Compose, Nginx |
-| Monitoring | Prometheus, Grafana |
-| Testing | Vitest, Supertest, k6 |
+| `User` | Account identity and authentication data |
+| `Wallet` | Per-user INR wallet with balance, locked amount, and version |
+| `Order` | Buy/sell order details, type, price, quantity, and status |
+| `Trade` | Executed trade linking buy and sell orders |
+| `LedgerEntry` | Wallet credit/debit history and resulting balance |
+| `DocumentKnowledge` | Chunked knowledge content and vector embedding |
+| `AssetBalance` | Per-user asset quantity and locked quantity |
 
-## Getting Started
+Financial amounts use PostgreSQL `Decimal` columns. The `DocumentKnowledge` model declares a 1536-dimensional pgvector embedding.
+
+---
+
+## Local development
 
 ### Prerequisites
 
-- Node.js 22 LTS recommended.
-- Docker and Docker Compose.
-- PostgreSQL, Redis, and Kafka infrastructure.
-- `OPENAI_API_KEY` for AI functionality.
-- `GEMINI_API_KEY` for embedding functionality.
+Install the following before starting:
 
-### Installation
+- Node.js 22+
+- npm
+- Docker and Docker Compose
+- Go toolchain compatible with the `matching-engine/go.mod` declaration
+- An LLM provider API key for AI functionality
+- k6 for load testing (optional)
 
-```bash
-git clone <repository-url>
-cd <repository-folder>
-
-npm install
-```
-
-Create a `.env` file using the configuration below.
-
-Start the infrastructure:
+### 1. Clone and install
 
 ```bash
-docker compose up -d postgres redis zookeeper kafka
+git clone <your-repository-url>
+cd <repository-directory>
+
+npm ci
 ```
 
-Generate Prisma Client and apply migrations:
+### 2. Configure environment variables
+
+Create a `.env` file in the repository root.
+
+```dotenv
+# Application
+PORT=3000
+NODE_ENV=development
+CORS_ORIGIN=http://localhost:3000
+
+# Authentication: use long, random secrets (32+ characters)
+JWT_SECRET=replace_with_a_long_random_secret_at_least_32_chars
+JWT_REFRESH_SECRET=replace_with_another_long_random_secret_32_chars
+
+# PostgreSQL
+POSTGRES_USER=dev_user
+POSTGRES_PASSWORD=replace_with_a_local_database_password
+POSTGRES_DB=fintech_ledger
+DATABASE_URL=postgresql://dev_user:replace_with_a_local_database_password@localhost:5432/fintech_ledger?schema=public
+
+# Redis
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# Kafka
+KAFKA_BROKERS=localhost:9092
+
+# Matching implementation: ts or go
+MATCHING_ENGINE=ts
+
+# AI provider configuration
+OPENAI_API_KEY=your_provider_api_key
+OPENAI_BASE_URL=https://your-compatible-provider-base-url/v1
+GEMINI_API_KEY=your_gemini_api_key
+
+# Optional integrations
+RAZORPAY_WEBHOOK_SECRET=your_razorpay_webhook_secret
+
+# Grafana
+GRAFANA_ADMIN_PASSWORD=replace_with_a_strong_local_password
+```
+
+Use the provider-compatible base URL and credentials required by your selected model provider. Never commit `.env` or real credentials.
+
+### 3. Start infrastructure
+
+```bash
+docker compose up -d
+```
+
+The Compose stack defines:
+
+| Service | Local address |
+|---|---|
+| PostgreSQL | `localhost:5432` |
+| Redis | `localhost:6379` |
+| Kafka | `localhost:9092` |
+| Prometheus | `http://localhost:9090` |
+| Grafana | `http://localhost:3000` |
+| Nginx | `http://localhost:80` |
+
+The Compose file also defines Zookeeper for the configured Kafka broker.
+
+### 4. Generate Prisma Client and apply migrations
 
 ```bash
 npx prisma generate
 npx prisma migrate deploy
 ```
 
-Start the development server:
+The repository includes PostgreSQL initialization SQL and versioned Prisma migrations. Review the migration history and database state before applying migrations to any non-disposable database.
+
+### 5. Build and start the API
 
 ```bash
+npm run build
 npm run dev
 ```
 
-The API is available at:
+The development script uses `tsc-watch` and starts the compiled server after successful compilation.
 
-```text
-http://localhost:3000
-```
+The API listens on the configured `PORT` (default: `3000`).
 
-### Kubernetes (Local Cluster)
+### 6. Run the Go matching engine
 
-Build the multi-stage container image (`Dockerfile`), inject `.env` as a Kubernetes Secret, and deploy 2 API replicas behind a `NodePort` service (`30080`):
+In a separate terminal:
 
 ```bash
-docker build -t finflow-api:latest .
-kubectl create secret generic finflow-secrets --from-env-file=.env
-kubectl apply -f k8s/
-kubectl get pods,svc
+cd matching-engine
+go mod download
+go run .
 ```
 
-| Resource | Details |
-|---|---|
-| `k8s/deployment.yaml` | `finflow-api` Deployment (`replicas: 2`, `containerPort: 3000`, `secretRef: finflow-secrets`) |
-| `k8s/service.yaml` | `finflow-api-service` (`NodePort 30080` $\rightarrow$ `targetPort: 3000`) |
+The Go process expects its Kafka broker configuration to be reachable using the broker address configured in its source. Verify the broker address and topic configuration before running it outside the intended local environment.
 
-## Configuration
-
-Example development configuration:
-
-```env
-# Server
-PORT=3000
-NODE_ENV=development
-CORS_ORIGIN=http://localhost:5173
-
-# PostgreSQL
-DATABASE_URL=postgresql://dev_user:change_me@localhost:5432/fintech_ledger
-POSTGRES_PASSWORD=change_me
-
-# Grafana
-GRAFANA_ADMIN_PASSWORD=change_me
-
-# Redis
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-# Kafka
-KAFKA_BROKERS=localhost:9092
-
-# Authentication
-JWT_SECRET=replace_with_a_random_secret_of_at_least_32_characters
-JWT_REFRESH_SECRET=replace_with_a_different_random_secret
-
-# AI
-OPENAI_API_KEY=
-OPENAI_BASE_URL=https://api.groq.com/openai/v1
-GEMINI_API_KEY=
-```
-
-The configured model identifiers are defined in:
-
-```text
-src/ai/utils/model.router.ts
-```
-
-The selected provider must support the configured model identifiers.
-
-**Security note:** These are development placeholders. Use unique secrets and managed credentials in any deployed environment. Never commit real API keys or production passwords.
-
-## API Reference
-
-Base URL:
-
-```text
-/api/v1
-```
-
-Protected endpoints require:
-
-```http
-Authorization: Bearer <accessToken>
-```
-
-Supported idempotent endpoints require:
-
-```http
-X-Idempotency-Key: <unique-key>
-```
-
-### Authentication
-
-| Method | Endpoint | Request fields | Notes |
-|---|---|---|---|
-| POST | `/auth/signUp` | `name`, `email`, `password` | Rate limited |
-| POST | `/auth/login` | `email`, `password` | Rate limited |
-| POST | `/auth/refresh` | Refresh cookie | Refreshes access credentials |
-| POST | `/auth/logout` | Refresh cookie | Revokes refresh token |
-
-### Wallet and ledger
-
-| Method | Endpoint | Request fields | Notes |
-|---|---|---|---|
-| POST | `/wallet/create` | None | One wallet per user |
-| POST | `/wallet/deposit` | `amount` | Idempotent |
-| POST | `/wallet/withdraw` | `amount` | Idempotent |
-| POST | `/wallet/transfer` | `toUserId`, `amount` | Idempotent |
-| POST | `/wallet/airdrop` | `asset`, `amount` | Development faucet |
-| GET | `/wallet/history` | `limit`, `cursor` | Maximum 100 records per page |
-| GET | `/ledger/history` | None | Ledger history |
-
-### Trading and AI
-
-| Method | Endpoint | Request fields | Notes |
-|---|---|---|---|
-| POST | `/order/place` | `symbol`, `side`, `type`, `quantity`, `price` | LIMIT orders; returns HTTP 202 |
-| POST | `/ai/stream` | `prompt` | Server-Sent Events; rate limited |
-| POST | `/webhook/razorpay` | Razorpay `payment.captured` payload | HMAC-SHA256 signature (`x-razorpay-signature`) + Redis idempotency |
-| WS | `/ws?token=<jwt>` | Query param `token` | JWT-authenticated real-time order notifications |
-
-### Example: Place a limit order
-
-```bash
-curl -X POST http://localhost:3000/api/v1/order/place \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "X-Idempotency-Key: $(uuidgen)" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "symbol": "BTC_INR",
-    "side": "BUY",
-    "type": "LIMIT",
-    "quantity": 0.001,
-    "price": 5000000
-  }'
-```
-
-## AI Co-Pilot
-
-FinFlow includes a LangGraph-based supervisor that routes user requests to specialised agents.
-
-### Agent capabilities
-
-| Agent | Available tools |
-|---|---|
-| Treasury | `get_wallet_balance`, `search_user`, `transfer_funds`, `get_transaction_history` |
-| Trading | `get_market_ticker`, `place_trading_order` |
-
-### Streaming
-
-The `/ai/stream` endpoint uses Server-Sent Events.
-
-Supported event types include:
-
-- `status`
-- `tool_status`
-- `token`
-- `done`
-- `error`
-
-Conversation state is checkpointed in PostgreSQL. Threads older than 30 days are pruned.
-
-### Terminal client
-
-A terminal-based chat client is available:
-
-```bash
-npx tsx src/ai/chat.ts
-```
-
-### AI safety and execution boundaries
-
-AI-generated instructions should not be treated as trusted financial commands.
-
-The AI co-pilot operates through application-defined tools and authenticated execution context. Its model output is distinct from the actual financial operations performed by backend services.
-
-Risk scoring and human-in-the-loop approval modules exist, but are not currently connected to the live transfer flow. See [Project Status](#project-status).
+---
 
 ## Testing
 
-Run the test suite:
+### Run the automated test suite
 
 ```bash
 npm test
 ```
 
-Run the order API load test:
+Vitest is configured to discover tests under `src/**/*.test.ts`.
+
+The repository includes tests covering areas such as:
+
+- Authentication, wallet, and order integration flows.
+- Ledger and audit-trail behavior.
+- Risk-policy rules.
+- Human approval flows.
+- Security guardrails.
+- Rebalance logic.
+- Chaos/recovery scenarios.
+- AI evaluation and tracing.
+
+### Run the k6 API load test
 
 ```bash
-k6 run -e AUTH_TOKEN=<token> load-test.js
+k6 run \
+  -e TARGET_URL=http://localhost:3000 \
+  -e AUTH_TOKEN=<access-token> \
+  load-test.js
 ```
 
-Run the AI streaming load test:
+### Run the AI streaming load test
 
 ```bash
-k6 run -e AUTH_TOKEN=<token> load-test-ai.js
+k6 run \
+  -e TARGET_URL=http://localhost:3000 \
+  -e AUTH_TOKEN=<access-token> \
+  load-test-ai.js
 ```
 
-Run end-to-end and adversarial AI checks:
+The scripts define their own virtual-user stages and thresholds. Actual throughput and latency depend on hardware, database configuration, network conditions, workload mix, and upstream LLM limits.
 
-```bash
-node hardtest.mjs
-```
+**Do not treat a configured k6 target, a passing test threshold, or a script comment as a measured benchmark result.** Publish performance figures only with reproducible run details and captured results.
 
-Integration tests require the infrastructure services to be running.
+---
 
-### Load-test preparation
+## Configuration and infrastructure notes
 
-Create a funded test user:
+- `docker-compose.yml` defines the local PostgreSQL, Redis, Kafka/Zookeeper, Prometheus, Grafana, and Nginx services.
+- `Dockerfile` builds the TypeScript API into a Node.js runtime image.
+- `matching-engine/Dockerfile` builds the Go matching-engine service.
+- `k8s/` contains Kubernetes deployment and service manifests for the API and Go matching service.
+- `nginx.conf` contains the Nginx reverse-proxy configuration.
+- `prometheus.yml` configures scraping of the API metrics endpoint.
 
-```bash
-npx tsx scripts/seed-load-user.ts
-```
+The Kubernetes manifests are deployment starting points, not a complete production cluster configuration. Review image publishing, secrets, networking, storage, probes, resource requests/limits, and broker/database service discovery before deploying.
 
-> Benchmark results should be reported with the tested environment, virtual-user count, duration, request count, HTTP success rate, latency percentiles, and error rate. No throughput figure is presented here as a production capacity guarantee.
+---
 
-## Project Structure
+## Engineering decisions
 
-```text
-├── src/
-│   ├── ai/              # Agents, tools, RAG and guardrails
-│   ├── config/          # Environment, database, Redis, Kafka and queue
-│   ├── controllers/     # HTTP controllers
-│   ├── services/        # Business logic and matching
-│   ├── repositories/    # Data access
-│   ├── middlewares/     # Authentication, idempotency, rate limiting, metrics
-│   ├── routes/          # API routes
-│   ├── validators/      # Zod schemas
-│   └── workers/         # Order worker and checkpoint pruner
-├── k8s/                 # Kubernetes Deployment (2 replicas) & NodePort Service
-├── matching-engine/     # Standalone Go matching prototype
-├── prisma/              # Schema and migrations
-├── scripts/             # Utility scripts
-├── Dockerfile           # Multi-stage Node 22 Alpine build
-├── docker-compose.yml
-└── nginx.conf
-```
-
-## Project Status
-
-FinFlow Core is a development project and is not production-ready.
-
-The following table distinguishes integrated functionality from modules that still require integration or persistence work.
-
-| Component | Current status |
+| Decision | Why it matters |
 |---|---|
-| Wallets, ledger, orders and authentication | Integrated |
-| AI streaming and agent workflows | Integrated |
-| Risk scoring and human-in-the-loop approval | Implemented and tested; not connected to live transfer flow |
-| Hash-chained audit trail | In-memory; not persisted |
-| Portfolio rebalancing | Planning and simulation module; no API |
-| UPI-style VPA handle (`User.vpa` + Redis resolver) | `generateVpaFromEmail` wired to signup; `resolveVpaToUser` ready for P2P transfer lookup |
-| Razorpay webhook | Integrated (`POST /api/v1/webhook/razorpay` with HMAC-SHA256 + Redis idempotency) |
-| WebSocket notifications | Integrated (`/ws` initialized on HTTP server with JWT auth) |
-| Kubernetes deployment | Multi-stage `Dockerfile` + 2-replica Deployment + `NodePort 30080` Service (`k8s/`) |
-| Go matching engine | Integrated via Kafka (`order-events` $\rightarrow$ Go $\rightarrow$ `trade-events` $\rightarrow$ `runTradeSettlementConsumer` + WebSocket) |
-| Reservation failure recovery | Requires additional recovery and reconciliation handling |
+| PostgreSQL for durable financial state | Transactional persistence and relational integrity |
+| Decimal columns for money | Avoid binary floating-point representation errors in stored financial values |
+| Redis for short-lived coordination | Fast access to idempotency, rate-limit, and approval state |
+| Kafka for asynchronous events | Decouple order processing and downstream consumers |
+| Separate Go matching process | Isolate order-book processing from the HTTP API process |
+| LangGraph for orchestration | Explicit supervisor/worker flow and checkpointed conversations |
+| Zod before tool dispatch | Reject malformed tool arguments before business handlers execute |
+| Authenticated user context | Bind sensitive operations to the requesting account |
+| Human approval for elevated-risk transfers | Require an explicit approval step before a suspended transfer proceeds |
+| Prometheus metrics | Make service behavior observable during development and load tests |
+
+---
+
+## Current implementation boundaries
+
+FinFlow is an engineering project and should not be presented as a regulated, production-ready exchange or banking platform without further work.
+
+The following boundaries are visible in the current codebase and should be considered before production use:
+
+1. **Go order-book durability:** the Go matching engine stores its order books in process memory. Persistence, replay/recovery, leader election, and replicated matching state are not implemented in that module.
+2. **Audit-trail persistence:** the current hash-linked audit-trail service stores entries in an in-memory array. It is not a durable, tamper-proof external audit log.
+3. **Graph intelligence data:** the graph-risk service uses modeled graph relationships and sample blacklisted entities. A live sanctions or external intelligence provider is not integrated.
+4. **Financial reconciliation:** payment, wallet, trade, and ledger flows need end-to-end reconciliation, idempotent settlement guarantees, and failure-recovery testing before handling real funds.
+5. **Distributed consistency:** Redis, Kafka, and PostgreSQL operations span separate systems. Their failure modes, retries, outbox/inbox patterns, and reconciliation behavior need explicit production validation.
+6. **Deployment hardening:** the Kubernetes manifests and Compose stack are useful development/deployment assets, but require environment-specific secrets, network policies, health checks, persistent storage, and operational controls.
+7. **Security review:** perform a full threat model and independent security review, including webhook raw-body signature verification, token lifecycle, authorization boundaries, rate limits, secret rotation, and observability data exposure.
+
+These are deliberate engineering boundaries to make clear; they should be closed and verified before real-money usage.
+
+---
 
 ## Roadmap
 
-- [ ] Connect risk scoring and human approval to AI-initiated transfers.
-- [ ] Persist the hash-chained audit trail.
-- [ ] Wire `resolveVpaToUser` into P2P transfers (signup VPA generation already wired).
-- [x] Register the Razorpay webhook with signature verification (`POST /api/v1/webhook/razorpay`).
-- [x] Initialise the WebSocket server (`/ws` in `src/server.ts`).
-- [x] Complete Go matching-engine integration (`runTradeSettlementConsumer` on `trade-events`).
-- [ ] Implement reservation expiry and safe release workflows.
-- [ ] Add durable reconciliation for failed asynchronous processing.
-- [ ] Strengthen duplicate-event protection across processing paths.
-- [ ] Evaluate a transactional outbox for reliable event publication.
+Potential next engineering milestones:
+
+- [ ] Add durable order-book snapshots and deterministic Kafka replay.
+- [ ] Introduce an outbox/inbox strategy for database-to-Kafka event consistency.
+- [ ] Add reconciliation jobs for wallet, ledger, payment, and trade state.
+- [ ] Persist audit events in durable storage with externally anchored integrity checks.
+- [ ] Replace sample graph intelligence with a governed, versioned data source.
+- [ ] Add end-to-end failure-injection tests for Kafka, Redis, PostgreSQL, and worker restarts.
+- [ ] Add service health/readiness probes and production-grade Kubernetes configuration.
+- [ ] Publish benchmark reports with hardware, workload, test duration, and p50/p95/p99 latency.
+- [ ] Add API contract documentation and reproducible local demo data.
+
+---
+
+## Contributing
+
+Contributions and engineering feedback are welcome.
+
+1. Fork the repository.
+2. Create a focused branch.
+3. Keep financial state changes inside validated application/service boundaries.
+4. Add or update tests for behavior changes.
+5. Run the build and test suite.
+6. Open a pull request describing the design, trade-offs, and verification performed.
+
+For security-sensitive issues, do not publish credentials, tokens, or exploitable details in a public issue.
 
 ## License
 
-ISC, as declared in `package.json`.
+No explicit open-source license is currently declared in the project manifest. All rights reserved unless a license is added to this repository.

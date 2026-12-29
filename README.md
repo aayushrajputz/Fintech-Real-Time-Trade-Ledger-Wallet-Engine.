@@ -247,6 +247,22 @@ The API is available at:
 http://localhost:3000
 ```
 
+### Kubernetes (Local Cluster)
+
+Build the multi-stage container image (`Dockerfile`), inject `.env` as a Kubernetes Secret, and deploy 2 API replicas behind a `NodePort` service (`30080`):
+
+```bash
+docker build -t finflow-api:latest .
+kubectl create secret generic finflow-secrets --from-env-file=.env
+kubectl apply -f k8s/
+kubectl get pods,svc
+```
+
+| Resource | Details |
+|---|---|
+| `k8s/deployment.yaml` | `finflow-api` Deployment (`replicas: 2`, `containerPort: 3000`, `secretRef: finflow-secrets`) |
+| `k8s/service.yaml` | `finflow-api-service` (`NodePort 30080` $\rightarrow$ `targetPort: 3000`) |
+
 ## Configuration
 
 Example development configuration:

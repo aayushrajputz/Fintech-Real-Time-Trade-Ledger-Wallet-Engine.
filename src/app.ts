@@ -13,6 +13,7 @@ import { correlationMiddleware } from "./middlewares/correlation.middleware.js";
 import client from "prom-client";
 import { metricsMiddleware } from "./middlewares/metrics.middleware.js"
 import { env } from "./config/env.config.js";
+import { handleRazorpayWebhook } from "./controllers/razorpay-webhook.controller.js";
 
 const app = express();
 
@@ -39,6 +40,7 @@ app.use("/api/v1/wallet", walletRoutes);
 app.use("/api/v1/order", orderRoutes);
 app.use("/api/v1/ledger", ledgerRoutes);
 app.use("/api/v1/ai", aiRoutes);
+app.post("/api/v1/webhook/razorpay", handleRazorpayWebhook);
 
 
 

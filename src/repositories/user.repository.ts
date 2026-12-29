@@ -5,6 +5,7 @@ export interface User {
     name: string,
     email: string,
     password: string,
+    vpa: string,
 }
 
 export const createUser = async (user: User) => {
@@ -14,6 +15,7 @@ export const createUser = async (user: User) => {
             name: user.name,
             email: user.email,
             password: user.password,
+            vpa: user.vpa,
             wallet: {
                 create: {
                     currency: "INR",

@@ -5,6 +5,7 @@ import { env } from "../config/env.config.js";
 import { redis } from "../config/redis.js";
 import * as userRepo from "../repositories/user.repository.js";
 import { BadRequestError, UnauthorizedError } from "../errors/app-errors.js";
+import { generateVpaFromEmail } from "./vpa.service.js";
 
 const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 
@@ -38,12 +39,15 @@ export const signUp = async (name: string, email: string, password: string) => {
         throw new BadRequestError("Email already exists")
     }
     const hashedPassword = await argon2.hash(password);
+    const vpa = generateVpaFromEmail(email);
 
     const user = await userRepo.createUser({
         id: randomUUID(),
         name,
         email,
-        password: hashedPassword
+        password: hashedPassword,
+        vpa,
+
     })
 
     const accessToken = signAccessToken(user);

@@ -6,12 +6,14 @@ import { connectKafkaProducer } from "./services/kafka.service.js";
 import { runKafkaConsumer } from "./services/kafka.consumer.js";
 import { runAnalyticsConsumer } from "./services/analytics.consumer.js";
 import { redis } from "./config/redis.js";
+import { initWebSocketServer } from "./services/ws-notification.service.js";
 
 connectKafkaProducer()
 runKafkaConsumer();
 runAnalyticsConsumer();
 startCheckpointPruner();
-
-app.listen(env.PORT, () => {
+const server = app.listen(env.PORT, () => {
     console.log(`Server running on port ${env.PORT}`);
-});    
+});
+initWebSocketServer(server);
+

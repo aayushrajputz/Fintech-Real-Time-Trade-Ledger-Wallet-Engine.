@@ -25,7 +25,7 @@ func kafkaBroker() string {
 	if brokers := os.Getenv("KAFKA_BROKERS"); brokers != "" {
 		return strings.Split(brokers, ",")[0]
 	}
-	return "localhost:9092"
+	return "127.0.0.1:9092"
 }
 
 func InitProducer() {

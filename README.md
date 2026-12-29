@@ -354,6 +354,8 @@ X-Idempotency-Key: <unique-key>
 |---|---|---|---|
 | POST | `/order/place` | `symbol`, `side`, `type`, `quantity`, `price` | LIMIT orders; returns HTTP 202 |
 | POST | `/ai/stream` | `prompt` | Server-Sent Events; rate limited |
+| POST | `/webhook/razorpay` | Razorpay `payment.captured` payload | HMAC-SHA256 signature (`x-razorpay-signature`) + Redis idempotency |
+| WS | `/ws?token=<jwt>` | Query param `token` | JWT-authenticated real-time order notifications |
 
 ### Example: Place a limit order
 
@@ -463,9 +465,11 @@ npx tsx scripts/seed-load-user.ts
 │   ├── routes/          # API routes
 │   ├── validators/      # Zod schemas
 │   └── workers/         # Order worker and checkpoint pruner
+├── k8s/                 # Kubernetes Deployment (2 replicas) & NodePort Service
 ├── matching-engine/     # Standalone Go matching prototype
 ├── prisma/              # Schema and migrations
 ├── scripts/             # Utility scripts
+├── Dockerfile           # Multi-stage Node 22 Alpine build
 ├── docker-compose.yml
 └── nginx.conf
 ```
@@ -483,9 +487,10 @@ The following table distinguishes integrated functionality from modules that sti
 | Risk scoring and human-in-the-loop approval | Implemented and tested; not connected to live transfer flow |
 | Hash-chained audit trail | In-memory; not persisted |
 | Portfolio rebalancing | Planning and simulation module; no API |
-| UPI-style VPA handle (`User.vpa` + Redis resolver) | Schema & service implemented; not wired to signup/transfer yet |
-| Razorpay webhook | Handler written; route not registered |
-| WebSocket notifications | Service written; server not initialised |
+| UPI-style VPA handle (`User.vpa` + Redis resolver) | `generateVpaFromEmail` wired to signup; `resolveVpaToUser` ready for P2P transfer lookup |
+| Razorpay webhook | Integrated (`POST /api/v1/webhook/razorpay` with HMAC-SHA256 + Redis idempotency) |
+| WebSocket notifications | Integrated (`/ws` initialized on HTTP server with JWT auth) |
+| Kubernetes deployment | Multi-stage `Dockerfile` + 2-replica Deployment + `NodePort 30080` Service (`k8s/`) |
 | Go matching engine | Standalone prototype; trade events not settled by application |
 | Reservation failure recovery | Requires additional recovery and reconciliation handling |
 
@@ -493,9 +498,9 @@ The following table distinguishes integrated functionality from modules that sti
 
 - [ ] Connect risk scoring and human approval to AI-initiated transfers.
 - [ ] Persist the hash-chained audit trail.
-- [ ] Wire VPA generation on signup and VPA resolution into P2P transfers.
-- [ ] Register the Razorpay webhook with raw-body signature verification.
-- [ ] Initialise the WebSocket server.
+- [ ] Wire `resolveVpaToUser` into P2P transfers (signup VPA generation already wired).
+- [x] Register the Razorpay webhook with signature verification (`POST /api/v1/webhook/razorpay`).
+- [x] Initialise the WebSocket server (`/ws` in `src/server.ts`).
 - [ ] Complete Go matching-engine integration.
 - [ ] Implement reservation expiry and safe release workflows.
 - [ ] Add durable reconciliation for failed asynchronous processing.

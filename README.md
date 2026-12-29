@@ -18,7 +18,7 @@
 
 ## Overview
 
-FinFlow is a backend engineering project exploring the systems behind real-time financial applications. It brings together a transactional wallet and ledger API, asynchronous order processing, a matching-engine service, and an AI interface for authenticated financial operations.
+FinFlow is a backend engineering project developed over **4+ months**, exploring the systems behind real-time financial applications. It brings together a transactional wallet and ledger API, asynchronous order processing, a matching-engine service, and an AI interface for authenticated financial operations.
 
 The platform is designed around a simple boundary:
 
@@ -27,6 +27,8 @@ The platform is designed around a simple boundary:
 The application is composed of a TypeScript API, PostgreSQL persistence, Redis coordination and caching, Kafka event pipelines, and a separate Go matching-engine process. LangGraph coordinates specialized Treasury and Trading agents that call validated backend tools.
 
 ## At a glance
+
+**Development timeline:** 4+ months of design, implementation, integration, and testing.
 
 | Area | Implementation |
 |---|---|

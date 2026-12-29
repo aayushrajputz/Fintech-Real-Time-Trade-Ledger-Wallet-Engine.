@@ -109,16 +109,18 @@ flowchart TD
     Matcher --> DB
 ```
 
-### Standalone Go matching prototype
+### Polyglot Go matching & settlement pipeline
 
 ```mermaid
 flowchart LR
-    Producer[Kafka Producer] --> Topic[Kafka Topic]
-    Topic --> Go[Go Matching Engine]
-    Go --> Events[Trade Events]
+    API[Express API] -->|order-events| Kafka[Apache Kafka]
+    Kafka --> Go[Go Matching Engine]
+    Go -->|trade-events| Settlement[Node.js Trade Settlement Consumer]
+    Settlement --> DB[(PostgreSQL)]
+    Settlement -->|order:updated| WS[WebSocket /ws]
 ```
 
-The Go matching engine is a standalone prototype. Its trade events are not currently integrated with the application's settlement pipeline.
+The Go matching engine consumes `order-events`, matches orders in-memory, and emits `trade-events` to Kafka, which `runTradeSettlementConsumer` settles in PostgreSQL and pushes to clients over `/ws`.
 
 ### Infrastructure responsibilities
 
@@ -129,7 +131,7 @@ The Go matching engine is a standalone prototype. Its trade events are not curre
 | BullMQ | REST order-processing jobs |
 | Kafka | Asynchronous AI trading events |
 | TypeScript matcher | Integrated order-matching path |
-| Go matcher | Standalone matching-engine prototype |
+| Go matcher | High-speed Kafka-backed order-matching service (`trade-events`) |
 | LangGraph | AI workflow orchestration |
 
 PostgreSQL is the authoritative persistence layer for financial records. Redis is used for supporting infrastructure and should not be treated as the permanent financial source of truth.
@@ -196,7 +198,7 @@ This protects against duplicate message delivery and acknowledgement failures.
 | AI orchestration | LangGraph, LangChain |
 | AI providers | OpenAI-compatible API, Groq-compatible endpoint |
 | Embeddings | Google GenAI |
-| Matching prototype | Go, kafka-go |
+| Matching engine | Go, kafka-go |
 | Infrastructure | Docker Compose, Nginx |
 | Monitoring | Prometheus, Grafana |
 | Testing | Vitest, Supertest, k6 |

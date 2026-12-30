@@ -113,17 +113,38 @@ export const runTradeSettlementConsumer = async () => {
                 quantity: number;
             };
 
-            const dedupKey = `trade:settled:${trade.buyOrderId}:${trade.sellOrderId}`;
-            const acquired = await redis.set(dedupKey, "1", "EX", DEDUP_TTL_SECONDS, "NX");
-            if (!acquired) return;
+            const dedupKey = `${trade.buyOrderId}:${trade.sellOrderId}`;
 
-            const [buyOrder, sellOrder] = await Promise.all([
-                prisma.order.update({ where: { id: trade.buyOrderId }, data: { status: "FILLED" } }),
-                prisma.order.update({ where: { id: trade.sellOrderId }, data: { status: "FILLED" } }),
-            ]);
+            try {
+                const settled = await prisma.$transaction(async (tx) => {
+                    await tx.settledTrade.create({
+                        data: {
+                            dedupKey,
+                            buyOrderId: trade.buyOrderId,
+                            sellOrderId: trade.sellOrderId,
+                            symbol: trade.symbol,
+                            price: trade.price,
+                            quantity: trade.quantity,
+                        },
+                    });
 
-            notifyUser(buyOrder.userId, "order:updated", { orderId: buyOrder.id, status: "FILLED" });
-            notifyUser(sellOrder.userId, "order:updated", { orderId: sellOrder.id, status: "FILLED" });
+                    const [buyOrder, sellOrder] = await Promise.all([
+                        tx.order.update({ where: { id: trade.buyOrderId }, data: { status: "FILLED" } }),
+                        tx.order.update({ where: { id: trade.sellOrderId }, data: { status: "FILLED" } }),
+                    ]);
+
+                    return { buyOrder, sellOrder };
+                });
+
+                notifyUser(settled.buyOrder.userId, "order:updated", { orderId: settled.buyOrder.id, status: "FILLED" });
+                notifyUser(settled.sellOrder.userId, "order:updated", { orderId: settled.sellOrder.id, status: "FILLED" });
+            } catch (err: any) {
+                if (err?.code === "P2002") {
+                    logger.info(`[Go Trade Settlement] Duplicate trade ${dedupKey} skipped`);
+                    return;
+                }
+                throw err;
+            }
         },
     });
 };
